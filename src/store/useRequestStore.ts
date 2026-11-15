@@ -87,6 +87,13 @@ export async function submitDiscussionRequest(input: {
     updatedAt: now,
   };
   await putRequest(r);
+
+  // Push "new request" to the team. The function reads the request from the
+  // database itself and notifies at most once per request, so this call can't
+  // be used to send arbitrary text. Non-critical: never block the form.
+  await supabase.functions
+    .invoke("notify-new-request", { body: { requestId: r.id } })
+    .catch(() => { /* non-critical */ });
 }
 
 supabase

@@ -32,6 +32,7 @@ import { WINDOW_LABEL, isPEDiscussion } from "@/lib/he";
 import { uid, scheduledWeekForWindow } from "@/lib/utils";
 import { getNotificationSettings } from "@/lib/notificationSettings";
 import { scheduleNotification, cancelNotification } from "@/lib/notificationQueue";
+import { getCurrentUserId, participantsDiffer } from "@/lib/participantChangeAlerts";
 
 /** Set by App.tsx whenever the auth user changes. Used to stamp HistoryEvents. */
 let currentUserName = "";
@@ -278,8 +279,43 @@ async function updateDiscussion(
       ? { ...patch, scheduledWeek: scheduledWeekForWindow(patch.dateWindow) }
       : patch;
   const merged: Discussion = { ...current, ...resolvedPatch };
-  const evt = reason ? buildEvent(reason.kind, reason.text, reason.meta) : undefined;
+
+  // Participant changes are tagged so other users see the discussion in red
+  // (see lib/participantChangeAlerts) and get a push notification.
+  const participantsChanged = participantsDiffer(current, resolvedPatch);
+  const tag = participantsChanged ? { participantsChanged: true, byUserId: getCurrentUserId() ?? undefined } : undefined;
+  const evt = reason
+    ? buildEvent(reason.kind, reason.text, { ...reason.meta, ...tag })
+    : participantsChanged
+      ? buildEvent("participants_changed", "רשימת המשתתפים עודכנה", tag)
+      : undefined;
   await upsert(merged, evt);
+
+  if (participantsChanged && getNotificationSettings().notifyParticipantsChange) {
+    const changeText = describeParticipantChange(current, merged);
+    // Debounced per discussion: several quick edits send one push.
+    scheduleNotification(`participants:${id}`, () => {
+      supabase.auth.getUser().then(({ data: { user } }) => {
+        if (!user) return;
+        supabase.functions.invoke("notify-participants-change", {
+          body: { discussionId: id, discussionName: merged.name, changeText },
+        }).catch(() => { /* non-critical */ });
+      });
+    });
+  }
+}
+
+/** Short Hebrew summary for the push, e.g. "נוספו: דנה · הוסרו: יוסי". */
+function describeParticipantChange(before: Discussion, after: Discussion): string {
+  const nameOf = (pid: string) => state.participants.find((p) => p.id === pid)?.name ?? pid;
+  const beforeAll = [...before.participantIds.map(nameOf), ...(before.extraParticipants ?? [])];
+  const afterAll = [...after.participantIds.map(nameOf), ...(after.extraParticipants ?? [])];
+  const added = afterAll.filter((n) => !beforeAll.includes(n));
+  const removed = beforeAll.filter((n) => !afterAll.includes(n));
+  const parts: string[] = [];
+  if (added.length) parts.push(`נוספו: ${added.join(", ")}`);
+  if (removed.length) parts.push(`הוסרו: ${removed.join(", ")}`);
+  return parts.join(" · ") || "רשימת המשתתפים עודכנה";
 }
 
 async function changeStatus(id: string, to: DiscussionStatus, by?: string) {
@@ -356,6 +392,7 @@ async function setDateWindow(id: string, w: DateWindow) {
 async function removeDiscussion(id: string) {
   cancelNotification(`discussion:${id}`);
   cancelNotification(`status:${id}`);
+  cancelNotification(`participants:${id}`);
   await dbDelete(id);
   setState((p) => ({ ...p, discussions: p.discussions.filter((d) => d.id !== id) }));
 }

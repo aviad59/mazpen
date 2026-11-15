@@ -1,4 +1,4 @@
-import { Bell, CalendarPlus, RefreshCw } from "lucide-react";
+import { Bell, CalendarPlus, RefreshCw, Users } from "lucide-react";
 import { Sheet } from "./ui/Sheet";
 import { Switch } from "./ui/Switch";
 import { useNotificationSettings } from "@/lib/notificationSettings";
@@ -12,8 +12,10 @@ export function NotificationSettingsSheet({ open, onClose }: Props) {
   const {
     notifyNewDiscussion,
     notifyStatusChange,
+    notifyParticipantsChange,
     setNotifyNewDiscussion,
     setNotifyStatusChange,
+    setNotifyParticipantsChange,
   } = useNotificationSettings();
 
   return (
@@ -50,6 +52,19 @@ export function NotificationSettingsSheet({ open, onClose }: Props) {
               <span className="flex items-center gap-1.5">
                 <RefreshCw size={15} className="text-muted-foreground" />
                 התראה על שינוי סטטוס
+              </span>
+            }
+          />
+        </div>
+        <div className="flex items-center justify-between gap-3 rounded-lg border border-border p-3">
+          <Switch
+            id="notify-participants-change"
+            checked={notifyParticipantsChange}
+            onChange={setNotifyParticipantsChange}
+            label={
+              <span className="flex items-center gap-1.5">
+                <Users size={15} className="text-muted-foreground" />
+                התראה על שינוי משתתפים
               </span>
             }
           />

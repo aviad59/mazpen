@@ -30,6 +30,7 @@ import { useStore } from "@/store/useStore";
 import { HOME_UNIT, isPEDiscussion, RECURRENCE_LABEL, STATUS_LABEL, T, WINDOW_LABEL } from "@/lib/he";
 import { RefreshCw } from "lucide-react";
 import { describeChanges } from "@/lib/historyDiff";
+import { markParticipantsChangeSeen } from "@/lib/participantChangeAlerts";
 import { cn } from "@/lib/utils";
 import type { Discussion, DiscussionCycle, DiscussionStatus } from "@/types";
 
@@ -114,6 +115,12 @@ export function DiscussionDetail({ open, discussion, onClose, isBashiUser }: Pro
     setEditing(false);
     setNote("");
   }, [discussion]);
+
+  // Opening the discussion clears its red "participants changed" highlight
+  // (also when a new change arrives while it is already open).
+  React.useEffect(() => {
+    if (open && discussion) markParticipantsChangeSeen(discussion);
+  }, [open, discussion]);
 
   if (!discussion) return null;
   const d = discussion;

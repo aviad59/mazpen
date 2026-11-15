@@ -1,4 +1,5 @@
-import { Building2, CalendarRange, Car, FileStack, Star } from "lucide-react";
+import { Building2, CalendarRange, Car, FileStack, Star, Users } from "lucide-react";
+import { useParticipantChangeAlerts } from "@/lib/participantChangeAlerts";
 import { Card } from "./ui/Card";
 import { Avatar } from "./ui/Avatar";
 import { Badge } from "./ui/Badge";
@@ -26,6 +27,8 @@ function externalUnits(participants: Participant[]): string[] {
 
 export function DiscussionCard({ discussion: d, lookupParticipant, onOpen, compact, isNew, hideWindow }: Props) {
   const thisWeek = d.dateWindow === "this_week";
+  const { hasUnseenParticipantsChange } = useParticipantChangeAlerts();
+  const participantsChanged = hasUnseenParticipantsChange(d);
 
   const leaderLookup = d.leaderId ? lookupParticipant(d.leaderId) : undefined;
   const leaderName = d.leaderId ? (leaderLookup?.name ?? d.leaderId) : undefined;
@@ -42,6 +45,7 @@ export function DiscussionCard({ discussion: d, lookupParticipant, onOpen, compa
         "relative cursor-pointer transition-shadow hover:shadow-md active:scale-[0.99] active:shadow-sm",
         thisWeek && "ring-1 ring-accent/30",
         isNew && "ring-1 ring-red-400/60 bg-red-50/40 dark:bg-red-950/20",
+        participantsChanged && "ring-2 ring-red-500 bg-red-100 dark:bg-red-950/50",
         compact ? "p-3" : "p-4"
       )}
       role="button"
@@ -82,6 +86,13 @@ export function DiscussionCard({ discussion: d, lookupParticipant, onOpen, compa
           {d.name}
         </h3>
       </div>
+
+      {participantsChanged && (
+        <div className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-red-600 px-2 py-0.5 text-[11px] font-semibold text-white">
+          <Users size={11} />
+          שונו משתתפים
+        </div>
+      )}
 
       {/* Date window row */}
       {!hideWindow && (

@@ -146,6 +146,8 @@ create table if not exists public.discussion_requests (
 );
 -- Migration: add duration_minutes if table already exists
 alter table public.discussion_requests add column if not exists duration_minutes integer;
+-- Migration: set by the notify-new-request function so each request pushes once
+alter table public.discussion_requests add column if not exists notified_at timestamptz;
 
 alter table public.discussion_requests enable row level security;
 

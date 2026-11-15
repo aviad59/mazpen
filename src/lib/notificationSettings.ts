@@ -9,11 +9,13 @@ const STORAGE_KEY = "mazpen_notification_settings";
 interface NotificationSettings {
   notifyNewDiscussion: boolean;
   notifyStatusChange: boolean;
+  notifyParticipantsChange: boolean;
 }
 
 const DEFAULTS: NotificationSettings = {
   notifyNewDiscussion: true,
   notifyStatusChange: true,
+  notifyParticipantsChange: true,
 };
 
 function load(): NotificationSettings {
@@ -66,7 +68,9 @@ export function useNotificationSettings() {
   return {
     notifyNewDiscussion: snap.notifyNewDiscussion,
     notifyStatusChange: snap.notifyStatusChange,
+    notifyParticipantsChange: snap.notifyParticipantsChange,
     setNotifyNewDiscussion: (v: boolean) => setSetting("notifyNewDiscussion", v),
     setNotifyStatusChange: (v: boolean) => setSetting("notifyStatusChange", v),
+    setNotifyParticipantsChange: (v: boolean) => setSetting("notifyParticipantsChange", v),
   };
 }
