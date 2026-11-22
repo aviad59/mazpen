@@ -147,7 +147,7 @@ export function DiscussionDetail({ open, discussion, onClose, isBashiUser }: Pro
       optionalParticipantIds: edit.optionalParticipantIds.length ? edit.optionalParticipantIds : undefined,
       leaderId: editIsPE ? undefined : edit.leaderId,
       requiresSummary: editIsPE ? false : edit.requiresSummary,
-      requiresSubstrate: editIsPE ? false : edit.requiresSubstrate,
+      requiresSubstrate: edit.requiresSubstrate,
       recurrence: edit.recurrence,
       durationMinutes: edit.durationMinutes,
       drivingTimePreference: edit.drivingTimePreference,

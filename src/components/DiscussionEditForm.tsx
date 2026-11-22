@@ -39,6 +39,14 @@ export function DiscussionEditForm({ discussion, state, onChange, isBashiUser }:
 
   const isPE = isPEDiscussion(state.name);
 
+  // Renaming into a פ"ע/פ"א switches מצע off once (it usually has none); the user can turn it back on.
+  // Starts from the current name, so opening an existing פ"ע/פ"א keeps its saved choice.
+  const wasPERef = React.useRef(isPE);
+  React.useEffect(() => {
+    if (isPE && !wasPERef.current) onChange({ requiresSubstrate: false });
+    wasPERef.current = isPE;
+  }, [isPE, onChange]);
+
   // Auto-select leader when participants or optionals change — exclude per-discussion optionals
   React.useEffect(() => {
     if (isPE) return;
@@ -58,7 +66,7 @@ export function DiscussionEditForm({ discussion, state, onChange, isBashiUser }:
 
   const effectiveLeaderId = isPE ? "" : (state.leaderId ?? "");
   const effectiveRequiresSummary = isPE ? false : state.requiresSummary;
-  const effectiveRequiresSubstrate = isPE ? false : state.requiresSubstrate;
+  const effectiveRequiresSubstrate = state.requiresSubstrate;
 
   const leaderOptions = [
     ...state.participantIds
@@ -143,14 +151,12 @@ export function DiscussionEditForm({ discussion, state, onChange, isBashiUser }:
       <div className="rounded-lg bg-muted/50 p-3 space-y-2">
         {isPE ? (
           <p className="text-sm text-muted-foreground">
-            זיהינו שמדובר בפ&quot;ע/פ&quot;א — אין צורך בסיכום או מצע
+            זיהינו שמדובר בפ&quot;ע/פ&quot;א — אין צורך בסיכום
           </p>
         ) : (
-          <>
-            <Switch checked={effectiveRequiresSummary} onChange={(v) => onChange({ requiresSummary: v })} label={T.requiresSummary} />
-            <Switch checked={effectiveRequiresSubstrate} onChange={(v) => onChange({ requiresSubstrate: v })} label={T.requiresSubstrate} />
-          </>
+          <Switch checked={effectiveRequiresSummary} onChange={(v) => onChange({ requiresSummary: v })} label={T.requiresSummary} />
         )}
+        <Switch checked={effectiveRequiresSubstrate} onChange={(v) => onChange({ requiresSubstrate: v })} label={T.requiresSubstrate} />
       </div>
 
       <div>

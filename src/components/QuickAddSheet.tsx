@@ -56,10 +56,18 @@ export function QuickAddSheet({ open, onClose, onCreated, template }: Props) {
     setDrivingTimePreference(template?.drivingTimePreference ?? false);
     setRequiresBashiReview(template?.requiresBashiReview ?? false);
     setAdvancedOpen(false);
+    wasPERef.current = isPEDiscussion(template?.name ?? "");
     setTimeout(() => nameRef.current?.focus(), 80);
   }, [open, template]);
 
   const isPE = isPEDiscussion(name);
+
+  // פ"ע/פ"א usually has no מצע: switch it off once when the name becomes one — the user can still turn it on.
+  const wasPERef = React.useRef(false);
+  React.useEffect(() => {
+    if (isPE && !wasPERef.current) setRequiresSubstrate(false);
+    wasPERef.current = isPE;
+  }, [isPE]);
 
   // Auto-select leader when participants change — exclude per-discussion optional
   React.useEffect(() => {
@@ -78,7 +86,7 @@ export function QuickAddSheet({ open, onClose, onCreated, template }: Props) {
 
   const effectiveLeaderId = isPE ? "" : leaderId;
   const effectiveRequiresSummary = isPE ? false : requiresSummary;
-  const effectiveRequiresSubstrate = isPE ? false : requiresSubstrate;
+  const effectiveRequiresSubstrate = requiresSubstrate;
 
   const hasParticipants = participantIds.length > 0 || extraParticipants.length > 0;
   const hasLeader =
@@ -224,14 +232,12 @@ export function QuickAddSheet({ open, onClose, onCreated, template }: Props) {
         <div className="rounded-lg bg-muted/50 p-3 space-y-2">
           {isPE ? (
             <p className="text-sm text-muted-foreground">
-              זיהינו שמדובר בפ&quot;ע/פ&quot;א — אין צורך בסיכום או מצע
+              זיהינו שמדובר בפ&quot;ע/פ&quot;א — אין צורך בסיכום
             </p>
           ) : (
-            <>
-              <Switch checked={requiresSummary} onChange={setRequiresSummary} label={T.requiresSummary} />
-              <Switch checked={requiresSubstrate} onChange={setRequiresSubstrate} label={T.requiresSubstrate} />
-            </>
+            <Switch checked={requiresSummary} onChange={setRequiresSummary} label={T.requiresSummary} />
           )}
+          <Switch checked={requiresSubstrate} onChange={setRequiresSubstrate} label={T.requiresSubstrate} />
         </div>
 
         <div>
