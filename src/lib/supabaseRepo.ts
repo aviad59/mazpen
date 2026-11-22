@@ -50,7 +50,7 @@ interface ParticipantRow {
   role: string | null;
   unit: string | null;
   phone: string | null;
-  aliases: string[] | null;
+  aliases: string[];
   external: boolean;
   optional: boolean;
 }
@@ -145,7 +145,8 @@ function toParticipantRow(p: Participant): ParticipantRow {
     role: p.role ?? null,
     unit: p.unit ?? null,
     phone: p.phone ?? null,
-    aliases: p.aliases ?? null,
+    // Column is NOT NULL (default '{}'), so never send null — it 400s.
+    aliases: p.aliases ?? [],
     external: !!p.external,
     optional: !!p.optional,
   };
