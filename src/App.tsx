@@ -15,6 +15,8 @@ import { IOSInstallBanner } from "./components/IOSInstallBanner";
 import { EnableNotificationsBanner } from "./components/EnableNotificationsBanner";
 import { BashiReviewAlert } from "./components/BashiReviewAlert";
 import { TasksView } from "./components/TasksView";
+import { WhatsNewPopup } from "./components/WhatsNewPopup";
+import { checkOnEntry, lastSummary, type WhatsNew } from "./lib/whatsNew";
 import { useStore, setCurrentUserName } from "./store/useStore";
 import { loadTaskData } from "./store/useTaskStore";
 import { loadRequestData, useRequestStore } from "./store/useRequestStore";
@@ -43,7 +45,7 @@ function getAndClearSharedId(): string | null {
 
 export default function App() {
   const { user, signInWithGoogle, signOut } = useAuth();
-  const { discussions, error, clearAll, reload } = useStore();
+  const { discussions, participants, loaded, error, clearAll, reload } = useStore();
   const { requests } = useRequestStore();
   const pendingInboxCount = requests.filter((r) => r.status === "pending").length;
   const isBashiUser = user?.user_metadata?.full_name === "רותם בשי";
@@ -80,6 +82,42 @@ export default function App() {
     if (isBashiUser && bashiPending.length > 0) setBashiAlertOpen(true);
     if (bashiPending.length === 0) setBashiAlertOpen(false);
   }, [isBashiUser, bashiPending.length]);
+
+  // "What's new" popup: once per app entry, and again when returning after a while in the background.
+  const [whatsNew, setWhatsNew] = React.useState<WhatsNew | null>(null);
+  const me = React.useMemo(
+    () => ({ userId: user?.id ?? null, name: user?.user_metadata?.full_name ?? user?.email ?? "" }),
+    [user]
+  );
+  const ready = !!user && isAllowed === true && loaded;
+  const dataRef = React.useRef({ discussions, participants });
+  dataRef.current = { discussions, participants };
+  const checkedRef = React.useRef(false);
+  React.useEffect(() => {
+    if (!ready || checkedRef.current) return;
+    checkedRef.current = true;
+    setWhatsNew(checkOnEntry(dataRef.current.discussions, dataRef.current.participants, me));
+  }, [ready, me]);
+  React.useEffect(() => {
+    if (!ready) return;
+    let hiddenAt = 0;
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") {
+        hiddenAt = Date.now();
+      } else if (hiddenAt && Date.now() - hiddenAt > 15 * 60_000) {
+        hiddenAt = 0;
+        reload().then(() => {
+          const r = checkOnEntry(dataRef.current.discussions, dataRef.current.participants, me);
+          if (r) setWhatsNew(r);
+        });
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, [ready, me, reload]);
+  function showWhatsNewAgain() {
+    setWhatsNew(lastSummary(discussions, participants, me));
+  }
 
   const { state: pushState, subscribe: subscribePush } = usePushNotifications(user?.id);
 
@@ -225,7 +263,12 @@ export default function App() {
       <NotificationSettingsSheet
         open={notificationSettingsOpen}
         onClose={() => setNotificationSettingsOpen(false)}
+        onShowWhatsNew={showWhatsNewAgain}
       />
+
+      {whatsNew && !(isBashiUser && bashiAlertOpen && bashiPending.length > 0) && (
+        <WhatsNewPopup data={whatsNew} onClose={() => setWhatsNew(null)} onOpen={setOpenId} />
+      )}
     </div>
   );
 }
