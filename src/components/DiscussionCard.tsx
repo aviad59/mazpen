@@ -127,7 +127,10 @@ export function DiscussionCard({ discussion: d, lookupParticipant, onOpen, compa
                 key={p.id}
                 name={p.name}
                 size="xs"
-                className="ring-2 ring-card"
+                className={cn(
+                  "ring-2 ring-card",
+                  (d.optionalParticipantIds?.includes(p.id) ?? p.optional) && "opacity-50"
+                )}
               />
             ))}
             {d.extraParticipants?.slice(0, Math.max(0, 4 - participants.length)).map((name, i) => (

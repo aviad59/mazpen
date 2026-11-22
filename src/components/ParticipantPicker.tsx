@@ -187,17 +187,25 @@ export function ParticipantPicker({
             return (
               <span
                 key={p.id}
-                className="inline-flex items-center gap-1 rounded-full border bg-primary text-primary-foreground border-primary px-2.5 py-1 text-xs font-medium"
+                className={cn(
+                  "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium",
+                  isOpt
+                    ? "border-dashed border-primary bg-card text-foreground"
+                    : "bg-primary text-primary-foreground border-primary"
+                )}
               >
                 <span>{p.name}</span>
                 {onOptionalChange && (
                   <button
                     type="button"
-                    title={isOpt ? "בטל רשות" : "סמן כרשות לדיון זה"}
+                    title={isOpt ? "בטל רשות — המשתתף חובה" : "סמן כרשות — הדיון יכול להתקיים בלעדיו"}
+                    aria-pressed={isOpt}
                     onClick={() => toggleOptional(p.id)}
                     className={cn(
-                      "rounded px-1 text-[9px] leading-tight transition-colors select-none",
-                      isOpt ? "bg-white/30 text-white" : "opacity-30 hover:opacity-70 text-white/80"
+                      "rounded-full border px-1.5 py-px text-[10px] font-semibold leading-tight transition-colors select-none",
+                      isOpt
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "border-white/50 text-white/90 hover:bg-white/20"
                     )}
                   >
                     רשות
@@ -207,7 +215,7 @@ export function ParticipantPicker({
                   type="button"
                   aria-label="הסר"
                   onClick={() => toggle(p.id)}
-                  className="rounded-full hover:bg-white/20 p-0.5"
+                  className={cn("rounded-full p-0.5", isOpt ? "hover:bg-muted" : "hover:bg-white/20")}
                 >
                   <X size={10} />
                 </button>
