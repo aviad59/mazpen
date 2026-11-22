@@ -175,3 +175,5 @@ alter table public.participants add column if not exists phone text;
 
 -- Add aliases array to participants (safe to re-run)
 alter table public.participants add column if not exists aliases text[] not null default array[]::text[];
+-- Older app builds send aliases = null; allow it (readers treat null as "no aliases").
+alter table public.participants alter column aliases drop not null;
