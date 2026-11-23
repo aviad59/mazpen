@@ -28,6 +28,7 @@ export function QuickAddSheet({ open, onClose, onCreated, template }: Props) {
   const [participantIds, setParticipantIds] = React.useState<string[]>([]);
   const [extraParticipants, setExtraParticipants] = React.useState<string[]>([]);
   const [optionalParticipantIds, setOptionalParticipantIds] = React.useState<string[]>([]);
+  const [nonBlockingParticipantIds, setNonBlockingParticipantIds] = React.useState<string[]>([]);
   const [leaderId, setLeaderId] = React.useState<string>("");
   const [requiresSummary, setRequiresSummary] = React.useState(true);
   const [requiresSubstrate, setRequiresSubstrate] = React.useState(true);
@@ -47,6 +48,7 @@ export function QuickAddSheet({ open, onClose, onCreated, template }: Props) {
     setParticipantIds(template?.participantIds ?? []);
     setExtraParticipants(template?.extraParticipants ?? []);
     setOptionalParticipantIds(template?.optionalParticipantIds ?? []);
+    setNonBlockingParticipantIds(template?.nonBlockingParticipantIds ?? []);
     setLeaderId(template?.leaderId ?? "");
     setRequiresSummary(template?.requiresSummary ?? true);
     setRequiresSubstrate(template?.requiresSubstrate ?? true);
@@ -116,6 +118,7 @@ export function QuickAddSheet({ open, onClose, onCreated, template }: Props) {
         participantIds,
         extraParticipants: extraParticipants.length ? extraParticipants : undefined,
         optionalParticipantIds: optionalParticipantIds.length ? optionalParticipantIds : undefined,
+        nonBlockingParticipantIds: nonBlockingParticipantIds.length ? nonBlockingParticipantIds : undefined,
         leaderId: effectiveLeaderId || undefined,
         requiresSummary: effectiveRequiresSummary,
         requiresSubstrate: effectiveRequiresSubstrate,
@@ -192,6 +195,8 @@ export function QuickAddSheet({ open, onClose, onCreated, template }: Props) {
             onExtraChange={setExtraParticipants}
             optionalIds={optionalParticipantIds}
             onOptionalChange={setOptionalParticipantIds}
+            nonBlockingIds={nonBlockingParticipantIds}
+            onNonBlockingChange={setNonBlockingParticipantIds}
           />
           {!hasParticipants && (
             <p className="text-[11px] text-muted-foreground mt-1">

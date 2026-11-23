@@ -17,6 +17,7 @@ export interface EditState {
   participantIds: string[];
   extraParticipants: string[];
   optionalParticipantIds: string[];
+  nonBlockingParticipantIds: string[];
   leaderId: string;
   requiresSummary: boolean;
   requiresSubstrate: boolean;
@@ -101,6 +102,8 @@ export function DiscussionEditForm({ discussion, state, onChange, isBashiUser }:
           onExtraChange={(names) => onChange({ extraParticipants: names })}
           optionalIds={state.optionalParticipantIds}
           onOptionalChange={(ids) => onChange({ optionalParticipantIds: ids })}
+          nonBlockingIds={state.nonBlockingParticipantIds}
+          onNonBlockingChange={(ids) => onChange({ nonBlockingParticipantIds: ids })}
         />
         {state.participantIds.length === 0 && state.extraParticipants.length === 0 && (
           <p className="text-[11px] text-destructive mt-1">דיון חייב לכלול לפחות משתתף אחד.</p>

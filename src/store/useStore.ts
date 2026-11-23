@@ -209,6 +209,7 @@ export type CreateDiscussionInput = {
   participantIds: string[];
   extraParticipants?: string[];
   optionalParticipantIds?: string[];
+  nonBlockingParticipantIds?: string[];
   dateWindow?: DateWindow;
   requiresSummary?: boolean;
   requiresSubstrate?: boolean;
@@ -235,6 +236,7 @@ async function createDiscussion(input: CreateDiscussionInput): Promise<Discussio
     participantIds: input.participantIds,
     extraParticipants: input.extraParticipants,
     optionalParticipantIds: input.optionalParticipantIds,
+    nonBlockingParticipantIds: input.nonBlockingParticipantIds,
     leaderId: input.leaderId,
     requiresSummary: input.requiresSummary ?? true,
     requiresSubstrate: input.requiresSubstrate ?? true,

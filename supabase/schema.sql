@@ -128,6 +128,8 @@ alter table public.tasks enable row level security;
 -- ------------------------------------------------------------
 alter table public.discussions add column if not exists extra_participants text[];
 alter table public.discussions add column if not exists optional_participant_ids text[];
+-- Internal: participants whose absence does not require rescheduling (לא מעכב)
+alter table public.discussions add column if not exists non_blocking_participant_ids text[];
 alter table public.discussions add column if not exists cycles jsonb not null default '[]'::jsonb;
 
 -- ------------------------------------------------------------

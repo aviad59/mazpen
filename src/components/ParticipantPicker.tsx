@@ -32,6 +32,9 @@ interface Props {
   /** IDs of selected participants who are optional (רשות) for this discussion. */
   optionalIds?: string[];
   onOptionalChange?: (ids: string[]) => void;
+  /** Internal: IDs whose absence does not require rescheduling (לא מעכב). */
+  nonBlockingIds?: string[];
+  onNonBlockingChange?: (ids: string[]) => void;
 }
 
 export function ParticipantPicker({
@@ -47,6 +50,8 @@ export function ParticipantPicker({
   onExtraChange,
   optionalIds = [],
   onOptionalChange,
+  nonBlockingIds = [],
+  onNonBlockingChange,
 }: Props) {
   const [query, setQuery] = React.useState("");
   const [creatingForName, setCreatingForName] = React.useState<string | null>(null);
@@ -86,6 +91,9 @@ export function ParticipantPicker({
       if (optionalIds.includes(id)) {
         onOptionalChange?.(optionalIds.filter((i) => i !== id));
       }
+      if (nonBlockingIds.includes(id)) {
+        onNonBlockingChange?.(nonBlockingIds.filter((i) => i !== id));
+      }
     } else {
       onChange([...value, id]);
       // Auto-mark as optional if the participant is globally optional
@@ -103,6 +111,13 @@ export function ParticipantPicker({
     } else {
       onOptionalChange([...optionalIds, id]);
     }
+  };
+
+  const toggleNonBlocking = (id: string) => {
+    if (!onNonBlockingChange) return;
+    onNonBlockingChange(
+      nonBlockingIds.includes(id) ? nonBlockingIds.filter((i) => i !== id) : [...nonBlockingIds, id]
+    );
   };
 
   function startCreate() {
@@ -184,6 +199,7 @@ export function ParticipantPicker({
         <div className="flex flex-wrap gap-1.5">
           {selected.map((p) => {
             const isOpt = optionalIds.includes(p.id);
+            const isNB = nonBlockingIds.includes(p.id);
             return (
               <span
                 key={p.id}
@@ -209,6 +225,24 @@ export function ParticipantPicker({
                     )}
                   >
                     רשות
+                  </button>
+                )}
+                {onNonBlockingChange && (
+                  <button
+                    type="button"
+                    title={isNB ? "בטל — היעדרותו מחייבת תיאום מחדש" : "לא מעכב — אם לא יגיע, הדיון מתקיים בלי לתאם מחדש (פנימי)"}
+                    aria-pressed={isNB}
+                    onClick={() => toggleNonBlocking(p.id)}
+                    className={cn(
+                      "rounded-full border px-1.5 py-px text-[10px] font-semibold leading-tight transition-colors select-none",
+                      isNB
+                        ? "border-emerald-600 bg-emerald-600 text-white"
+                        : isOpt
+                        ? "border-border text-muted-foreground hover:bg-muted"
+                        : "border-white/50 text-white/90 hover:bg-white/20"
+                    )}
+                  >
+                    לא מעכב
                   </button>
                 )}
                 <button

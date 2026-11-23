@@ -78,6 +78,7 @@ const EMPTY_EDIT: EditState = {
   participantIds: [],
   extraParticipants: [],
   optionalParticipantIds: [],
+  nonBlockingParticipantIds: [],
   leaderId: "",
   requiresSummary: true,
   requiresSubstrate: true,
@@ -105,6 +106,7 @@ export function DiscussionDetail({ open, discussion, onClose, isBashiUser }: Pro
       participantIds: discussion.participantIds,
       extraParticipants: discussion.extraParticipants ?? [],
       optionalParticipantIds: discussion.optionalParticipantIds ?? [],
+      nonBlockingParticipantIds: discussion.nonBlockingParticipantIds ?? [],
       leaderId: discussion.leaderId ?? "",
       requiresSummary: discussion.requiresSummary,
       requiresSubstrate: discussion.requiresSubstrate,
@@ -147,6 +149,7 @@ export function DiscussionDetail({ open, discussion, onClose, isBashiUser }: Pro
       participantIds: edit.participantIds,
       extraParticipants: edit.extraParticipants.length ? edit.extraParticipants : undefined,
       optionalParticipantIds: edit.optionalParticipantIds.length ? edit.optionalParticipantIds : undefined,
+      nonBlockingParticipantIds: edit.nonBlockingParticipantIds.length ? edit.nonBlockingParticipantIds : undefined,
       leaderId: editIsPE ? undefined : edit.leaderId,
       requiresSummary: editIsPE ? false : edit.requiresSummary,
       requiresSubstrate: edit.requiresSubstrate,
@@ -384,6 +387,9 @@ export function DiscussionDetail({ open, discussion, onClose, isBashiUser }: Pro
                           {p.id === d.leaderId && <Badge tone="accent">מוביל</Badge>}
                           {isExternal && <Badge tone="warning">חיצוני</Badge>}
                           {(d.optionalParticipantIds?.includes(p.id) ?? p.optional) && <Badge tone="muted">רשות</Badge>}
+                          {d.nonBlockingParticipantIds?.includes(p.id) && (
+                            <Badge tone="success" title="אם לא יגיע — הדיון מתקיים בלי לתאם מחדש">לא מעכב</Badge>
+                          )}
                         </div>
                         <div className="text-xs text-muted-foreground truncate">{[p.role, p.unit].filter(Boolean).join(" · ")}</div>
                       </div>

@@ -139,6 +139,8 @@ export interface Discussion {
   extraParticipants?: string[];
   /** IDs of participants who are optional (רשות) specifically for this discussion. */
   optionalParticipantIds?: string[];
+  /** Internal: IDs of participants whose absence does NOT require rescheduling (לא מעכב). */
+  nonBlockingParticipantIds?: string[];
   /** Leader of the discussion. Absent for פ"ע / פ"א type discussions. */
   leaderId?: string;
 

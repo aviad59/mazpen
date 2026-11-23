@@ -49,6 +49,15 @@ export function describeChanges(
     if (removed.length) changes.push(`בוטל סימון רשות: ${namesFor(removed, lookupParticipant).join(", ")}`);
   }
 
+  if (patch.nonBlockingParticipantIds !== undefined || before.nonBlockingParticipantIds !== undefined) {
+    const beforeNB = before.nonBlockingParticipantIds ?? [];
+    const afterNB = patch.nonBlockingParticipantIds ?? [];
+    const added = afterNB.filter((id) => !beforeNB.includes(id));
+    const removed = beforeNB.filter((id) => !afterNB.includes(id));
+    if (added.length) changes.push(`סומנו כלא מעכבים: ${namesFor(added, lookupParticipant).join(", ")}`);
+    if (removed.length) changes.push(`בוטל סימון לא מעכב: ${namesFor(removed, lookupParticipant).join(", ")}`);
+  }
+
   if ("leaderId" in patch && patch.leaderId !== before.leaderId) {
     const oldName = before.leaderId ? lookupParticipant(before.leaderId)?.name ?? before.leaderId : null;
     const newName = patch.leaderId ? lookupParticipant(patch.leaderId)?.name ?? patch.leaderId : null;
