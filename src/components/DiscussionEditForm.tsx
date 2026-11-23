@@ -215,7 +215,7 @@ export function DiscussionEditForm({ discussion, state, onChange, isBashiUser }:
         <Select
           value={discussion.status}
           onChange={(e) => changeStatus(discussion.id, e.target.value as DiscussionStatus)}
-          options={(["new", "coordinated", "occurred", "waiting_summary", "waiting_approval", "distributed"] as DiscussionStatus[])
+          options={(["new", "coordinated", "occurred", "waiting_summary", "waiting_approval", "distributed", "cancelled"] as DiscussionStatus[])
             .map((s) => ({ value: s, label: STATUS_LABEL[s] }))}
         />
         <p className="text-[11px] text-muted-foreground mt-1">

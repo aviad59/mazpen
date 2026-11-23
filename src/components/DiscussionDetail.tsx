@@ -16,6 +16,7 @@ import {
   Trash2,
   Undo2,
   Users,
+  XCircle,
 } from "lucide-react";
 import { Sheet } from "./ui/Sheet";
 import { Button } from "./ui/Button";
@@ -67,7 +68,7 @@ const PREV_STATUS: Record<DiscussionStatus, DiscussionStatus | null> = {
   waiting_summary: "coordinated",
   waiting_approval: "waiting_summary",
   distributed: "waiting_summary",
-  cancelled: null,
+  cancelled: "new",
 };
 
 const EMPTY_EDIT: EditState = {
@@ -126,6 +127,7 @@ export function DiscussionDetail({ open, discussion, onClose, isBashiUser }: Pro
   const d = discussion;
   const nextActions = getNextActions(d);
   const prevStatus = PREV_STATUS[d.status];
+  const canCancel = d.status !== "cancelled" && d.status !== "distributed";
 
   const editIsPE = isPEDiscussion(edit.name);
   const editHasParticipants = edit.participantIds.length > 0 || edit.extraParticipants.length > 0;
@@ -180,6 +182,11 @@ export function DiscussionDetail({ open, discussion, onClose, isBashiUser }: Pro
     if (!confirm("למחוק את הדיון לצמיתות?")) return;
     await removeDiscussion(d.id);
     onClose();
+  }
+
+  async function handleCancel() {
+    if (!confirm("לסמן את הדיון כבוטל?")) return;
+    await changeStatus(d.id, "cancelled");
   }
 
   async function toggleImportant() {
@@ -318,7 +325,7 @@ export function DiscussionDetail({ open, discussion, onClose, isBashiUser }: Pro
           </div>
         </Card>
 
-        {!editing && (nextActions.length > 0 || prevStatus) && (
+        {!editing && (nextActions.length > 0 || prevStatus || canCancel) && (
           <div>
             <Label>פעולות מהירות</Label>
             <div className="flex flex-wrap gap-2">
@@ -341,7 +348,13 @@ export function DiscussionDetail({ open, discussion, onClose, isBashiUser }: Pro
                   changeStatus(d.id, prevStatus);
                   if (isBashiUser && d.requiresBashiReview) updateDiscussion(d.id, { requiresBashiReview: false });
                 }}>
-                  <Undo2 size={14} />חזרה ל{STATUS_LABEL[prevStatus]}
+                  <Undo2 size={14} />
+                  {d.status === "cancelled" ? "שחזור הדיון" : <>חזרה ל{STATUS_LABEL[prevStatus]}</>}
+                </Button>
+              )}
+              {canCancel && (
+                <Button size="sm" variant="ghost" className="text-destructive" onClick={handleCancel}>
+                  <XCircle size={14} />ביטול הדיון
                 </Button>
               )}
             </div>
