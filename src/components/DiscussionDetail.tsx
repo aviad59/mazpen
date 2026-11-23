@@ -192,6 +192,22 @@ export function DiscussionDetail({ open, discussion, onClose, isBashiUser }: Pro
     await changeStatus(d.id, "cancelled");
   }
 
+  /** Toggle רשות / לא מעכב for one participant straight from the view (no edit mode). */
+  async function toggleParticipantFlag(kind: "optional" | "nonBlocking", id: string) {
+    const current =
+      kind === "optional"
+        ? d.optionalParticipantIds ??
+          d.participantIds.filter((pid) => lookupParticipant(pid)?.optional)
+        : d.nonBlockingParticipantIds ?? [];
+    const next = current.includes(id) ? current.filter((x) => x !== id) : [...current, id];
+    const patch: Partial<Discussion> =
+      kind === "optional"
+        ? { optionalParticipantIds: next.length ? next : undefined }
+        : { nonBlockingParticipantIds: next.length ? next : undefined };
+    const changes = describeChanges(d, patch, lookupParticipant);
+    await updateDiscussion(d.id, patch, changes.length ? { kind: "edited", text: changes.join("\n") } : undefined);
+  }
+
   async function toggleImportant() {
     await updateDiscussion(d.id, { important: !d.important });
   }
@@ -386,12 +402,41 @@ export function DiscussionDetail({ open, discussion, onClose, isBashiUser }: Pro
                           <span className="truncate">{p.name}</span>
                           {p.id === d.leaderId && <Badge tone="accent">מוביל</Badge>}
                           {isExternal && <Badge tone="warning">חיצוני</Badge>}
-                          {(d.optionalParticipantIds?.includes(p.id) ?? p.optional) && <Badge tone="muted">רשות</Badge>}
-                          {d.nonBlockingParticipantIds?.includes(p.id) && (
-                            <Badge tone="success" title="אם לא יגיע — הדיון מתקיים בלי לתאם מחדש">לא מעכב</Badge>
-                          )}
                         </div>
                         <div className="text-xs text-muted-foreground truncate">{[p.role, p.unit].filter(Boolean).join(" · ")}</div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1">
+                        {(() => {
+                          const isOpt = d.optionalParticipantIds?.includes(p.id) ?? !!p.optional;
+                          const isNB = !!d.nonBlockingParticipantIds?.includes(p.id);
+                          const pill = "rounded-full border px-2 py-0.5 text-[11px] font-semibold transition-colors select-none";
+                          return (
+                            <>
+                              <button
+                                type="button"
+                                aria-pressed={isOpt}
+                                title={isOpt ? "בטל רשות" : "סמן כרשות — יכול לבחור אם להגיע"}
+                                onClick={() => void toggleParticipantFlag("optional", p.id)}
+                                className={cn(pill, isOpt
+                                  ? "border-primary bg-primary text-primary-foreground"
+                                  : "border-dashed border-border text-muted-foreground hover:bg-muted")}
+                              >
+                                רשות
+                              </button>
+                              <button
+                                type="button"
+                                aria-pressed={isNB}
+                                title={isNB ? "בטל — היעדרותו מחייבת תיאום מחדש" : "לא מעכב — אם לא יגיע, הדיון מתקיים בלי לתאם מחדש"}
+                                onClick={() => void toggleParticipantFlag("nonBlocking", p.id)}
+                                className={cn(pill, isNB
+                                  ? "border-emerald-600 bg-emerald-600 text-white"
+                                  : "border-dashed border-border text-muted-foreground hover:bg-muted")}
+                              >
+                                לא מעכב
+                              </button>
+                            </>
+                          );
+                        })()}
                       </div>
                     </li>
                   );
