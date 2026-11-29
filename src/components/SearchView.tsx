@@ -88,7 +88,9 @@ export function SearchView({ onOpenDiscussion }: Props) {
   }, [discussions, query, quick, participantId, lookupParticipant]);
 
   return (
-    <div className="space-y-3 pt-3 pb-24">
+    // On desktop (lg) <main> is overflow-hidden, so this view owns its scroll.
+    <div className="h-full overflow-y-auto">
+    <div className="max-w-xl w-full mx-auto space-y-3 pt-3 pb-24">
       <div className="relative px-3">
         <SearchIcon
           size={16}
@@ -193,6 +195,7 @@ export function SearchView({ onOpenDiscussion }: Props) {
           </>
         )}
       </div>
+    </div>
     </div>
   );
 }
