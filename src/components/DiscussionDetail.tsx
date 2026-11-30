@@ -97,7 +97,16 @@ export function DiscussionDetail({ open, discussion, onClose, isBashiUser }: Pro
   const [copied, setCopied] = React.useState(false);
   const [copiedLink, setCopiedLink] = React.useState(false);
 
+  // Reset only when a *different* discussion is opened. The `discussion` object
+  // itself is replaced on every realtime refresh / token refresh / reload, and
+  // resetting on that kicked the user out of edit mode mid-edit.
+  const discussionId = discussion?.id;
   React.useEffect(() => {
+    setEditing(false);
+    setNote("");
+  }, [discussionId]);
+
+  function startEditing() {
     if (!discussion) return;
     setEdit({
       name: discussion.name,
@@ -115,9 +124,8 @@ export function DiscussionDetail({ open, discussion, onClose, isBashiUser }: Pro
       drivingTimePreference: discussion.drivingTimePreference ?? false,
       requiresBashiReview: discussion.requiresBashiReview ?? false,
     });
-    setEditing(false);
-    setNote("");
-  }, [discussion]);
+    setEditing(true);
+  }
 
   // Opening the discussion clears its red "participants changed" highlight
   // (also when a new change arrives while it is already open).
@@ -175,10 +183,6 @@ export function DiscussionDetail({ open, discussion, onClose, isBashiUser }: Pro
     if (!note.trim()) return;
     await addNote(d.id, note);
     setNote("");
-    setEdit((s) => ({
-      ...s,
-      notes: s.notes ? s.notes + "\n" + note.trim() : note.trim(),
-    }));
   }
 
   async function handleDelete() {
@@ -250,7 +254,7 @@ export function DiscussionDetail({ open, discussion, onClose, isBashiUser }: Pro
 
   const footer = !editing ? (
     <div className="flex gap-2">
-      <Button variant="outline" size="md" onClick={() => setEditing(true)} className="flex-1">{T.edit}</Button>
+      <Button variant="outline" size="md" onClick={startEditing} className="flex-1">{T.edit}</Button>
       <Button
         variant="ghost"
         size="icon"
