@@ -715,8 +715,11 @@ async function applyParticipantChanges(
         (c.leader === undefined ? " (did you remove or mark optional the current leader? pass a new leader)" : "") +
         `. ${eligibleText}`
     );
-  } else if (!leader && eligible.length) {
-    problems.push(`leader: required when the discussion has participants (unless it is a פ"ע/פ"א discussion). ${eligibleText}`);
+  } else if (!leader) {
+    problems.push(
+      `leader: required (unless it is a פ"ע/פ"א discussion). ` +
+        (eligible.length ? eligibleText : "Add at least one non-optional participant and choose them as leader.")
+    );
   }
   failIfAny(problems);
 
@@ -880,9 +883,9 @@ const TOOLS: Tool[] = [
   defineTool({
     name: "create_discussion",
     description:
-      "Create a new discussion (status: new). Only the name is required. " +
+      "Create a new discussion (status: new). Name and leader are required. " +
       "Participants may be given by id, exact name or alias; `groups` adds every member of those groups. " +
-      "A leader is required when there are participants, unless the name starts with פ\"ע/פ\"א (those have no leader). " +
+      "A leader (מוביל) is always required, unless the name starts with פ\"ע/פ\"א (those have no leader). " +
       "The leader must be a non-optional participant or one of the temporary `extraParticipants`. " +
       "dateWindow defaults to 'unspecified'.",
     annotations: { title: "Create discussion", ...WRITE },
@@ -1606,8 +1609,8 @@ const TOOLS: Tool[] = [
     name: "approve_request",
     description:
       "Approve a pending discussion request. Like the app, this creates the discussion from the request " +
-      "(title, suggested participants, duration and notes) and then marks the request approved. A leader is " +
-      "required when the request has participants (unless it's a פ\"ע/פ\"א). dateWindow defaults to this_week. " +
+      "(title, suggested participants, duration and notes) and then marks the request approved. A leader " +
+      "(מוביל) is always required (unless it's a פ\"ע/פ\"א). dateWindow defaults to this_week. " +
       "You can adjust the discussion with the same fields as create_discussion. " +
       "Pass createDiscussion: false to only mark the request approved.",
     annotations: { title: "Approve request", ...WRITE },

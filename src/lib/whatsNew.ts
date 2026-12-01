@@ -102,7 +102,7 @@ function compute(base: Baseline, discussions: Discussion[], participants: Partic
   for (const d of discussions) {
     if (d.createdAt > since) {
       const created = d.history.find((h) => h.kind === "created");
-      if (notMe(created?.by)) newDiscussions.push(d);
+      if (notMe(created?.by) && notMe(created?.meta?.approvedBy as string | undefined)) newDiscussions.push(d);
       continue; // a new discussion's later edits are already covered by "new"
     }
     const recent = d.history.filter((h) => h.at > since && notMe(h.by, h.meta?.byUserId));

@@ -219,6 +219,8 @@ export type CreateDiscussionInput = {
   drivingTimePreference?: boolean;
   requiresBashiReview?: boolean;
   important?: boolean;
+  /** Discussion born from a request: credit the requester as creator, not the approver. */
+  fromRequest?: { requesterName: string; editedBeforeApproval: boolean };
 };
 
 async function createDiscussion(input: CreateDiscussionInput): Promise<Discussion> {
@@ -246,7 +248,22 @@ async function createDiscussion(input: CreateDiscussionInput): Promise<Discussio
     drivingTimePreference: input.drivingTimePreference ?? false,
     requiresBashiReview: input.requiresBashiReview ?? false,
     important: input.important ?? false,
-    history: [{ id: uid("h-"), kind: "created", at: nowIso, text: "הדיון נוצר", by: currentUserName || undefined }],
+    history: input.fromRequest
+      ? [
+          {
+            id: uid("h-"),
+            kind: "created",
+            at: nowIso,
+            text: "הדיון נוצר מבקשה",
+            by: input.fromRequest.requesterName,
+            meta: { approvedBy: currentUserName || undefined },
+          },
+          // The approver shows up only if they changed the request before approving.
+          ...(input.fromRequest.editedBeforeApproval
+            ? [{ id: uid("h-"), kind: "edited" as const, at: nowIso, text: "הבקשה נערכה לפני האישור", by: currentUserName || undefined }]
+            : []),
+        ]
+      : [{ id: uid("h-"), kind: "created", at: nowIso, text: "הדיון נוצר", by: currentUserName || undefined }],
     createdAt: nowIso,
     updatedAt: nowIso,
   };

@@ -366,6 +366,11 @@ export function InboxView({ addOpen = false, onAddClose }: InboxViewProps) {
       notes: req.notes,
       durationMinutes: req.durationMinutes,
       dateWindow: dateWindow ?? "this_week",
+      fromRequest: {
+        requesterName: req.requesterName,
+        // Still pending, so updatedAt only moves when someone edited the request.
+        editedBeforeApproval: req.updatedAt !== req.createdAt,
+      },
     });
     await approveRequest(req.id);
   }
