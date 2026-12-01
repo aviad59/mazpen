@@ -337,6 +337,37 @@ function describeParticipantChange(before: Discussion, after: Discussion): strin
   return parts.join(" · ") || "רשימת המשתתפים עודכנה";
 }
 
+/**
+ * Ends a recurring discussion. If the next cycle hasn't started yet (status "new"
+ * after a completed cycle), the series closes now: the last completed cycle is
+ * restored as the discussion's final state, so it lands in the archive with its
+ * real status. Otherwise the cycle in progress simply becomes the last one.
+ */
+async function endRecurrence(id: string) {
+  const current = state.discussions.find((d) => d.id === id);
+  if (!current || current.recurrence === "none") return;
+  const ended = buildEvent("edited", "הדיון המחזורי הסתיים");
+  const cycles = current.cycles ?? [];
+  const last = cycles[cycles.length - 1];
+  if (current.status === "new" && last) {
+    const next: Discussion = {
+      ...current,
+      recurrence: "none",
+      status: last.status,
+      dateWindow: last.dateWindow,
+      scheduledWeek: last.scheduledWeek,
+      summary: last.summary,
+      cycles: cycles.slice(0, -1),
+      history: [...last.history, ended],
+      updatedAt: new Date().toISOString(),
+    };
+    await dbPut(next);
+    setState((p) => ({ ...p, discussions: p.discussions.map((d) => (d.id === id ? next : d)) }));
+    return;
+  }
+  await upsert({ ...current, recurrence: "none" }, ended);
+}
+
 async function changeStatus(id: string, to: DiscussionStatus, by?: string) {
   const current = state.discussions.find((d) => d.id === id);
   if (!current) return;
@@ -516,6 +547,7 @@ export function useStore() {
     createDiscussion,
     updateDiscussion,
     changeStatus,
+    endRecurrence,
     setDateWindow,
     removeDiscussion,
     addParticipant,

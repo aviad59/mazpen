@@ -116,7 +116,8 @@ function allowedNextStatuses(status: string, requiresSummary: boolean): string[]
   const forward: Record<string, string[]> = {
     new: ["coordinated"],
     coordinated: [requiresSummary ? "waiting_summary" : "occurred"],
-    waiting_summary: ["distributed"],
+    // A discussion stuck in waiting_summary that no longer needs one (e.g. a פ"ע) can just be marked occurred.
+    waiting_summary: [requiresSummary ? "distributed" : "occurred"],
     waiting_approval: ["distributed"],
     cancelled: ["new"],
   };
@@ -492,7 +493,7 @@ function discussionOut(d: AnyRow, pMap: Map<string, AnyRow>, full = false) {
       : pMap.has(leaderId)
       ? resolveParticipant(leaderId, pMap)
       : { id: leaderId, name: leaderId, temporary: true },
-    requiresSummary: d.requires_summary,
+    requiresSummary: d.requires_summary && !isPEDiscussion(d.name),
     requiresSubstrate: d.requires_substrate,
     requiresBashiReview: d.requires_bashi_review ?? false,
     recurrence: d.recurrence,
@@ -762,7 +763,7 @@ async function insertDiscussion(ctx: Ctx, input: NewDiscussionInput, defaultWind
     extra_participants: state.extra_participants.length ? state.extra_participants : null,
     optional_participant_ids: state.optional_participant_ids.length ? state.optional_participant_ids : null,
     leader_id: state.leader_id,
-    requires_summary: input.requiresSummary ?? true,
+    requires_summary: isPEDiscussion(input.name) ? false : input.requiresSummary ?? true,
     requires_substrate: input.requiresSubstrate ?? true,
     requires_bashi_review: input.requiresBashiReview ?? false,
     recurrence: input.recurrence ?? "none",
@@ -966,6 +967,8 @@ const TOOLS: Tool[] = [
         patch.scheduled_week = scheduledWeekForWindow(a.dateWindow);
       }
       if (a.requiresSummary !== undefined) patch.requires_summary = a.requiresSummary;
+      // פ"ע/פ"א never need a summary (same rule as the app).
+      if (isPEDiscussion(name)) patch.requires_summary = false;
       if (a.requiresSubstrate !== undefined) patch.requires_substrate = a.requiresSubstrate;
       if (a.requiresBashiReview !== undefined) patch.requires_bashi_review = a.requiresBashiReview;
       if (a.recurrence !== undefined) patch.recurrence = a.recurrence;
@@ -1002,7 +1005,7 @@ const TOOLS: Tool[] = [
       }
       if (!("date_window" in patch)) delete patch.scheduled_week;
 
-      const requiresSummary = (patch.requires_summary ?? cur.requires_summary) as boolean;
+      const requiresSummary = !isPEDiscussion(name) && ((patch.requires_summary ?? cur.requires_summary) as boolean);
       if (a.status !== undefined && a.status !== cur.status && !a.force) {
         const allowed = allowedNextStatuses(cur.status, requiresSummary);
         if (!allowed.includes(a.status)) {

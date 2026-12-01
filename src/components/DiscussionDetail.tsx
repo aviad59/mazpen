@@ -53,6 +53,8 @@ function getNextActions(d: Discussion): { label: string; to: DiscussionStatus }[
       }
       return [{ label: T.markOccurred, to: "occurred" }];
     case "waiting_summary":
+      // e.g. a פ"ע that got here before the no-summary rule was enforced
+      if (!d.requiresSummary) return [{ label: T.markOccurred, to: "occurred" }];
       return [{ label: "סיכום הושלם — הפצה", to: "distributed" }];
     case "waiting_approval":
       return [{ label: T.approveSummary, to: "distributed" }];
@@ -89,7 +91,7 @@ const EMPTY_EDIT: EditState = {
 };
 
 export function DiscussionDetail({ open, discussion, onClose, isBashiUser }: Props) {
-  const { lookupParticipant, updateDiscussion, changeStatus, setDateWindow, removeDiscussion, addNote } = useStore();
+  const { lookupParticipant, updateDiscussion, changeStatus, endRecurrence, setDateWindow, removeDiscussion, addNote } = useStore();
 
   const [editing, setEditing] = React.useState(false);
   const [edit, setEdit] = React.useState<EditState>(EMPTY_EDIT);
@@ -189,6 +191,17 @@ export function DiscussionDetail({ open, discussion, onClose, isBashiUser }: Pro
     if (!confirm("למחוק את הדיון לצמיתות?")) return;
     await removeDiscussion(d.id);
     onClose();
+  }
+
+  const canEndRecurrence = d.recurrence !== "none" && d.status !== "cancelled";
+
+  async function handleEndRecurrence() {
+    const closesNow = d.status === "new" && (d.cycles?.length ?? 0) > 0;
+    const msg = closesNow
+      ? "לסיים את הדיון המחזורי? המחזור הבא לא ייפתח והדיון יעבור לארכיון."
+      : "לסיים את הדיון המחזורי? המחזור הנוכחי יהיה האחרון — בסיומו הדיון יעבור לארכיון.";
+    if (!confirm(msg)) return;
+    await endRecurrence(d.id);
   }
 
   async function handleCancel() {
@@ -348,7 +361,7 @@ export function DiscussionDetail({ open, discussion, onClose, isBashiUser }: Pro
           </div>
         </Card>
 
-        {!editing && (nextActions.length > 0 || prevStatus || canCancel) && (
+        {!editing && (nextActions.length > 0 || prevStatus || canCancel || canEndRecurrence) && (
           <div>
             <Label>פעולות מהירות</Label>
             <div className="flex flex-wrap gap-2">
@@ -378,6 +391,11 @@ export function DiscussionDetail({ open, discussion, onClose, isBashiUser }: Pro
               {canCancel && (
                 <Button size="sm" variant="ghost" className="text-destructive" onClick={handleCancel}>
                   <XCircle size={14} />ביטול הדיון
+                </Button>
+              )}
+              {canEndRecurrence && (
+                <Button size="sm" variant="ghost" onClick={handleEndRecurrence}>
+                  <RefreshCw size={14} />סיום דיון מחזורי
                 </Button>
               )}
             </div>

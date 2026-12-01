@@ -5,6 +5,7 @@
 
 import { type SupabaseClient } from "@supabase/supabase-js";
 import { supabase as sharedClient } from "./supabaseClient";
+import { isPEDiscussion } from "./he";
 import type {
   DateWindow,
   Discussion,
@@ -84,7 +85,8 @@ function fromDiscussionRow(r: DiscussionRow): Discussion {
     optionalParticipantIds: r.optional_participant_ids ?? undefined,
     nonBlockingParticipantIds: r.non_blocking_participant_ids ?? undefined,
     leaderId: r.leader_id ?? undefined,
-    requiresSummary: r.requires_summary,
+    // פ"ע/פ"א never need a summary, whatever path created them (request approval, MCP, old data).
+    requiresSummary: r.requires_summary && !isPEDiscussion(r.name),
     requiresSubstrate: r.requires_substrate ?? true,
     requiresBashiReview: r.requires_bashi_review ?? false,
     recurrence: r.recurrence ?? "none",
@@ -112,7 +114,7 @@ function toDiscussionRow(d: Discussion): DiscussionRow {
     optional_participant_ids: d.optionalParticipantIds ?? null,
     non_blocking_participant_ids: d.nonBlockingParticipantIds ?? null,
     leader_id: d.leaderId ?? null,
-    requires_summary: d.requiresSummary,
+    requires_summary: d.requiresSummary && !isPEDiscussion(d.name),
     requires_substrate: d.requiresSubstrate,
     requires_bashi_review: d.requiresBashiReview ?? false,
     recurrence: d.recurrence,
