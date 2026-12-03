@@ -23,7 +23,7 @@ import { loadRequestData, useRequestStore } from "./store/useRequestStore";
 import { upsertProfile } from "./lib/tasksDb";
 import { useAuth } from "./lib/useAuth";
 import { IS_DEMO } from "./lib/isDemo";
-import { resetDemoData } from "./lib/demo/mockClient";
+import { resetDemoData } from "./lib/demo/reset";
 import { usePushNotifications } from "./lib/usePushNotifications";
 import { checkEmailAllowed } from "./lib/allowedEmails";
 import type { Discussion } from "./types";
@@ -183,7 +183,9 @@ export default function App() {
   function handleClearAll() {
     if (IS_DEMO) {
       if (confirm("לאפס את נתוני הדמו לנתונים המקוריים? כל השינויים שביצעת בדמו יימחקו.")) {
-        void resetDemoData().then(() => window.location.reload());
+        resetDemoData()
+          .then(() => window.location.reload())
+          .catch((e) => alert("איפוס הדמו נכשל: " + (e?.message ?? e)));
       }
       return;
     }

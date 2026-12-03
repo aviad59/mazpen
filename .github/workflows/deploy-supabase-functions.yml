@@ -21,3 +21,9 @@ jobs:
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: supabase functions deploy --project-ref jclzockxzooqonfxfznq --use-api --yes
+
+      # Demo project: only the MCP server (no push notifications in the demo).
+      - name: Deploy MCP server to demo project
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: supabase functions deploy mcp --project-ref cjiztbeomrhukdedaqtm --use-api --yes

@@ -191,34 +191,27 @@ function discussions(): Row[] {
   });
 }
 
-// ----- profiles / tasks / requests -------------------------------------------
-
-function profiles(): Row[] {
-  return [
-    { id: "demo-u1", display_name: "תמר אלמוג", email: "tamar@demo.invalid" },
-    { id: "demo-u2", display_name: "נועה ברקת", email: "noa@demo.invalid" },
-    { id: "demo-u3", display_name: "שירה גולן", email: "shira@demo.invalid" },
-    { id: "demo-u4", display_name: "יואב שטרן", email: "yoav@demo.invalid" },
-  ];
-}
+// ----- tasks / requests -------------------------------------------
 
 function tasks(): Row[] {
-  const t: [title: string, desc: string | null, who: string | null, done: boolean, age: number][] = [
-    ["להפיץ מצע לפ\"ע תרגיל אביב", "לשלוח לכל המשתתפים עד יום שלישי בצהריים", "demo-u4", false, 3],
-    ["לשריין חדר לתכנון שנת עבודה", null, "demo-u1", false, 5],
-    ["לעדכן את רשימת אנשי הקשר של פיקוד המרכז", null, "demo-u3", false, 2],
-    ["להכין מצגת לביקור ראש האגף", "שקפי פתיחה + תמונת מצב ענפים", "demo-u2", false, 1],
-    ["לכתוב סיכום תחקיר תרגיל חורף", null, "demo-u4", false, 6],
-    ["לתאם מועד עם נציג חברת המערכות", null, "demo-u1", true, 9],
-    ["להזמין כיבוד להערכת המצב", null, null, true, 12],
-    ["לסגור הרשאות למערכת המפות", "בדיקה מול ענף טכנולוגיה", "demo-u3", false, 4],
-    ["לאסוף משובים מההדרכה האחרונה", null, null, false, 8],
+  // responsible_id must be a real signed-in user (profiles → auth.users), so
+  // seeded tasks start unassigned.
+  const t: [title: string, desc: string | null, done: boolean, age: number][] = [
+    ["להפיץ מצע לפ\"ע תרגיל אביב", "לשלוח לכל המשתתפים עד יום שלישי בצהריים", false, 3],
+    ["לשריין חדר לתכנון שנת עבודה", null, false, 5],
+    ["לעדכן את רשימת אנשי הקשר של פיקוד המרכז", null, false, 2],
+    ["להכין מצגת לביקור ראש האגף", "שקפי פתיחה + תמונת מצב ענפים", false, 1],
+    ["לכתוב סיכום תחקיר תרגיל חורף", null, false, 6],
+    ["לתאם מועד עם נציג חברת המערכות", null, true, 9],
+    ["להזמין כיבוד להערכת המצב", null, true, 12],
+    ["לסגור הרשאות למערכת המפות", "בדיקה מול ענף טכנולוגיה", false, 4],
+    ["לאסוף משובים מההדרכה האחרונה", null, false, 8],
   ];
-  return t.map(([title, description, responsible_id, done, age], i) => ({
+  return t.map(([title, description, done, age], i) => ({
     id: `demo-t${i + 1}`,
     title,
     description,
-    responsible_id,
+    responsible_id: null,
     done,
     created_at: daysAgo(age),
     updated_at: daysAgo(Math.max(0, age - 1)),
@@ -246,14 +239,15 @@ function requests(): Row[] {
   }));
 }
 
-export function buildSeed(): Record<string, Row[]> {
+/** Tables the demo seed owns (wiped + refilled on reset). Order matters for inserts. */
+export const SEED_TABLES = ["participants", "participant_groups", "discussions", "tasks", "discussion_requests"] as const;
+
+export function buildSeed(): Record<(typeof SEED_TABLES)[number], Row[]> {
   return {
     participants: participants(),
     participant_groups: groups(),
     discussions: discussions(),
-    profiles: profiles(),
     tasks: tasks(),
     discussion_requests: requests(),
-    push_subscriptions: [],
   };
 }
