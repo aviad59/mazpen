@@ -314,7 +314,7 @@ export function DiscussionDetail({ open, discussion, onClose, isBashiUser }: Pro
   );
 
   return (
-    <Sheet open={open} onClose={onClose} size="full" title={<span className="truncate">{editing ? "עריכת דיון" : d.name}</span>} footer={footer}>
+    <Sheet open={open} onClose={onClose} size="full" draggable title={<span className="truncate">{editing ? "עריכת דיון" : d.name}</span>} footer={footer}>
       <div className="space-y-5">
         <div className="flex flex-wrap items-center gap-2">
           <StatusBadge status={d.status} />
