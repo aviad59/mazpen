@@ -3,15 +3,17 @@ import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
 import { fileURLToPath, URL } from "node:url";
 
-export default defineConfig({
+export default defineConfig(({ mode }) => {
+  const demo = mode === "demo";
+  return {
   plugins: [
     react(),
     VitePWA({
       registerType: "autoUpdate",
       includeAssets: ["favicon.svg"],
       manifest: {
-        name: "מצפן — מעקב דיונים",
-        short_name: "מצפן",
+        name: demo ? "מצפן דמו — מעקב דיונים" : "מצפן — מעקב דיונים",
+        short_name: demo ? "מצפן דמו" : "מצפן",
         description: "מעקב דיונים מבצעי",
         theme_color: "#1e40af",
         background_color: "#0f172a",
@@ -57,4 +59,5 @@ export default defineConfig({
     port: 5173,
     host: true,
   },
+};
 });

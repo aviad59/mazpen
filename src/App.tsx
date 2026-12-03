@@ -22,6 +22,8 @@ import { loadTaskData } from "./store/useTaskStore";
 import { loadRequestData, useRequestStore } from "./store/useRequestStore";
 import { upsertProfile } from "./lib/tasksDb";
 import { useAuth } from "./lib/useAuth";
+import { IS_DEMO } from "./lib/isDemo";
+import { resetDemoData } from "./lib/demo/mockClient";
 import { usePushNotifications } from "./lib/usePushNotifications";
 import { checkEmailAllowed } from "./lib/allowedEmails";
 import type { Discussion } from "./types";
@@ -179,6 +181,12 @@ export default function App() {
   ).length;
 
   function handleClearAll() {
+    if (IS_DEMO) {
+      if (confirm("לאפס את נתוני הדמו לנתונים המקוריים? כל השינויים שביצעת בדמו יימחקו.")) {
+        void resetDemoData().then(() => window.location.reload());
+      }
+      return;
+    }
     if (confirm("למחוק את כל הדיונים והמשתתפים? פעולה זו לא ניתנת לשחזור.")) {
       clearAll();
     }

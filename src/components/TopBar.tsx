@@ -1,6 +1,7 @@
 import { Bell, Compass, LogOut, Plus, Search, Trash2, Users } from "lucide-react";
 import { Button } from "./ui/Button";
 import { APP_NAME, APP_TAGLINE } from "@/lib/he";
+import { IS_DEMO } from "@/lib/isDemo";
 
 interface Props {
   onAdd: () => void;
@@ -33,6 +34,11 @@ export function TopBar({
           <div className="leading-tight min-w-0">
             <h1 className="text-[15px] font-bold tracking-tight truncate">
               {APP_NAME}
+              {IS_DEMO && (
+                <span className="ms-1.5 rounded-md bg-amber-400/90 px-1.5 py-0.5 text-[10px] font-bold text-amber-950 align-middle">
+                  דמו
+                </span>
+              )}
             </h1>
             <p className="text-[11px] text-muted-foreground truncate">
               {APP_TAGLINE}
@@ -72,8 +78,8 @@ export function TopBar({
         <button
           onClick={onClearAll}
           className="rounded-lg p-2 hover:bg-muted no-tap-highlight text-muted-foreground"
-          aria-label="מחיקת כל הנתונים"
-          title="מחיקת כל הנתונים"
+          aria-label={IS_DEMO ? "איפוס נתוני הדמו" : "מחיקת כל הנתונים"}
+          title={IS_DEMO ? "איפוס נתוני הדמו" : "מחיקת כל הנתונים"}
         >
           <Trash2 size={16} />
         </button>
