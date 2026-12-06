@@ -91,6 +91,7 @@ interface D {
   important?: boolean;
   bashi?: boolean;
   driving?: boolean;
+  large?: boolean;
   age: number; // created N days ago
   participantsChangedDaysAgo?: number;
 }
@@ -106,6 +107,7 @@ const DISCUSSIONS: D[] = [
   { name: "דיון תורה — עדכון נהלי עבודה", status: "new", window: "next_week", parts: [2, 3, 12, 13, 21], leader: 12, duration: 90, age: 6 },
   { name: "סטטוס פרויקט מפות דיגיטליות", status: "coordinated", window: "next_week", parts: [24, 7, 22], leader: 24, recurrence: "biweekly", duration: 45, age: 30 },
   { name: 'פ"א ממשקי עבודה עם יחידת שחר', status: "new", window: "next_week", parts: [3, 14, 15], substrate: true, duration: 60, age: 2 },
+  { name: "כנס מפקדים שנתי — דברי פתיחה", status: "new", window: "next_week", parts: [1, 2, 3, 4], leader: 1, duration: 10, age: 3, large: true, notes: "מגיעים רק לפתיחה." },
   { name: "הכנה לביקור ראש האגף", status: "new", window: "next_week", parts: [1, 2, 8, 11], leader: 1, duration: 30, age: 1, important: true },
   // --- later / in a month ---
   { name: "תכנון שנת עבודה", status: "new", window: "later", parts: [1, 2, 3, 4, 24, 23], leader: 1, duration: 180, age: 14, notes: "לשריין חצי יום, מחוץ לבסיס." },
@@ -182,6 +184,7 @@ function discussions(): Row[] {
       notes: d.notes ?? null,
       summary: d.summaryText ?? null,
       driving_time_preference: d.driving ?? false,
+      large_event: d.large ?? false,
       important: d.important ?? false,
       cycles: [],
       history: h,

@@ -36,6 +36,7 @@ export function QuickAddSheet({ open, onClose, onCreated, template }: Props) {
   const [notes, setNotes] = React.useState("");
   const [durationMinutes, setDurationMinutes] = React.useState<string>("");
   const [drivingTimePreference, setDrivingTimePreference] = React.useState(false);
+  const [largeEvent, setLargeEvent] = React.useState(false);
   const [requiresBashiReview, setRequiresBashiReview] = React.useState(false);
   const [advancedOpen, setAdvancedOpen] = React.useState(false);
   const [submitting, setSubmitting] = React.useState(false);
@@ -56,6 +57,7 @@ export function QuickAddSheet({ open, onClose, onCreated, template }: Props) {
     setNotes(template?.notes ?? "");
     setDurationMinutes(template?.durationMinutes?.toString() ?? "");
     setDrivingTimePreference(template?.drivingTimePreference ?? false);
+    setLargeEvent(template?.largeEvent ?? false);
     setRequiresBashiReview(template?.requiresBashiReview ?? false);
     setAdvancedOpen(false);
     wasPERef.current = isPEDiscussion(template?.name ?? "");
@@ -87,7 +89,7 @@ export function QuickAddSheet({ open, onClose, onCreated, template }: Props) {
   }, [isPE, participantIds, optionalParticipantIds, extraParticipants, leaderId]);
 
   const effectiveLeaderId = isPE ? "" : leaderId;
-  const effectiveRequiresSummary = isPE ? false : requiresSummary;
+  const effectiveRequiresSummary = isPE || largeEvent ? false : requiresSummary;
   const effectiveRequiresSubstrate = requiresSubstrate;
 
   const hasParticipants = participantIds.length > 0 || extraParticipants.length > 0;
@@ -126,6 +128,7 @@ export function QuickAddSheet({ open, onClose, onCreated, template }: Props) {
         durationMinutes: parsedDuration && !isNaN(parsedDuration) ? parsedDuration : undefined,
         notes: notes.trim() || undefined,
         drivingTimePreference,
+        largeEvent,
         requiresBashiReview,
       });
       onCreated?.(created);
@@ -235,10 +238,21 @@ export function QuickAddSheet({ open, onClose, onCreated, template }: Props) {
         </div>
 
         <div className="rounded-lg bg-muted/50 p-3 space-y-2">
+          <Switch
+            checked={largeEvent}
+            onChange={(v) => {
+              setLargeEvent(v);
+              // A large event is a short drop-in: default the duration to 10 min if none was set.
+              if (v && !durationMinutes.trim()) setDurationMinutes("10");
+            }}
+            label={T.largeEvent}
+          />
           {isPE ? (
             <p className="text-sm text-muted-foreground">
               זיהינו שמדובר בפ&quot;ע/פ&quot;א — אין צורך בסיכום
             </p>
+          ) : largeEvent ? (
+            <p className="text-sm text-muted-foreground">{T.largeEventHint}</p>
           ) : (
             <Switch checked={requiresSummary} onChange={setRequiresSummary} label={T.requiresSummary} />
           )}

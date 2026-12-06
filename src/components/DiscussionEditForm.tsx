@@ -24,6 +24,7 @@ export interface EditState {
   recurrence: Recurrence;
   durationMinutes?: number;
   drivingTimePreference: boolean;
+  largeEvent: boolean;
   requiresBashiReview: boolean;
 }
 
@@ -66,7 +67,7 @@ export function DiscussionEditForm({ discussion, state, onChange, isBashiUser }:
   }, [state.participantIds, state.optionalParticipantIds, state.extraParticipants, state.leaderId, onChange]);
 
   const effectiveLeaderId = isPE ? "" : (state.leaderId ?? "");
-  const effectiveRequiresSummary = isPE ? false : state.requiresSummary;
+  const effectiveRequiresSummary = isPE || state.largeEvent ? false : state.requiresSummary;
   const effectiveRequiresSubstrate = state.requiresSubstrate;
 
   const leaderOptions = [
@@ -152,10 +153,20 @@ export function DiscussionEditForm({ discussion, state, onChange, isBashiUser }:
       </div>
 
       <div className="rounded-lg bg-muted/50 p-3 space-y-2">
+        <Switch
+          checked={state.largeEvent}
+          onChange={(v) =>
+            // A large event is a short drop-in: default the duration to 10 min if none was set.
+            onChange(v && state.durationMinutes === undefined ? { largeEvent: v, durationMinutes: 10 } : { largeEvent: v })
+          }
+          label={T.largeEvent}
+        />
         {isPE ? (
           <p className="text-sm text-muted-foreground">
             זיהינו שמדובר בפ&quot;ע/פ&quot;א — אין צורך בסיכום
           </p>
+        ) : state.largeEvent ? (
+          <p className="text-sm text-muted-foreground">{T.largeEventHint}</p>
         ) : (
           <Switch checked={effectiveRequiresSummary} onChange={(v) => onChange({ requiresSummary: v })} label={T.requiresSummary} />
         )}

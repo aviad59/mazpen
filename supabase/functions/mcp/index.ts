@@ -493,7 +493,7 @@ function discussionOut(d: AnyRow, pMap: Map<string, AnyRow>, full = false) {
       : pMap.has(leaderId)
       ? resolveParticipant(leaderId, pMap)
       : { id: leaderId, name: leaderId, temporary: true },
-    requiresSummary: d.requires_summary && !isPEDiscussion(d.name),
+    requiresSummary: d.requires_summary && !isPEDiscussion(d.name) && !d.large_event,
     requiresSubstrate: d.requires_substrate,
     requiresBashiReview: d.requires_bashi_review ?? false,
     recurrence: d.recurrence,
@@ -501,6 +501,7 @@ function discussionOut(d: AnyRow, pMap: Map<string, AnyRow>, full = false) {
     notes: d.notes ?? undefined,
     important: d.important ?? false,
     drivingTimePreference: d.driving_time_preference ?? false,
+    largeEvent: d.large_event ?? false,
     createdAt: d.created_at,
     updatedAt: d.updated_at,
   };
@@ -608,6 +609,9 @@ function describeChanges(before: AnyRow, patch: AnyRow, pMap: Map<string, AnyRow
   }
   if ("driving_time_preference" in patch && patch.driving_time_preference !== (before.driving_time_preference ?? false)) {
     changes.push(`"עדיפות לזמן נהיגה" ${patch.driving_time_preference ? "הופעלה" : "בוטלה"}`);
+  }
+  if ("large_event" in patch && patch.large_event !== (before.large_event ?? false)) {
+    changes.push(`"אירוע גדול" ${patch.large_event ? "הופעל" : "בוטל"}`);
   }
   if ("requires_bashi_review" in patch && patch.requires_bashi_review !== (before.requires_bashi_review ?? false)) {
     changes.push(`"דורש מעבר של בשי" ${patch.requires_bashi_review ? "הופעל" : "בוטל"}`);
@@ -742,6 +746,7 @@ interface NewDiscussionInput extends ParticipantChanges {
   notes?: string | null;
   important?: boolean;
   drivingTimePreference?: boolean;
+  largeEvent?: boolean;
   requestedBy?: string;
 }
 
@@ -763,14 +768,15 @@ async function insertDiscussion(ctx: Ctx, input: NewDiscussionInput, defaultWind
     extra_participants: state.extra_participants.length ? state.extra_participants : null,
     optional_participant_ids: state.optional_participant_ids.length ? state.optional_participant_ids : null,
     leader_id: state.leader_id,
-    requires_summary: isPEDiscussion(input.name) ? false : input.requiresSummary ?? true,
+    requires_summary: isPEDiscussion(input.name) || input.largeEvent ? false : input.requiresSummary ?? true,
     requires_substrate: input.requiresSubstrate ?? true,
     requires_bashi_review: input.requiresBashiReview ?? false,
     recurrence: input.recurrence ?? "none",
-    duration_minutes: input.durationMinutes || null,
+    duration_minutes: input.durationMinutes || (input.largeEvent ? 10 : null),
     notes: input.notes || null,
     summary: null,
     driving_time_preference: input.drivingTimePreference ?? false,
+    large_event: input.largeEvent ?? false,
     important: input.important ?? false,
     cycles: [],
     history: [aiEvent(ctx, "created", "הדיון נוצר", input.requestedBy)],
@@ -850,7 +856,7 @@ const TOOLS: Tool[] = [
       let q = ctx.db
         .from("discussions")
         .select(
-          "id,name,status,date_window,scheduled_week,participant_ids,extra_participants,optional_participant_ids,leader_id,requires_summary,requires_substrate,requires_bashi_review,recurrence,duration_minutes,notes,important,driving_time_preference,created_at,updated_at"
+          "id,name,status,date_window,scheduled_week,participant_ids,extra_participants,optional_participant_ids,leader_id,requires_summary,requires_substrate,requires_bashi_review,recurrence,duration_minutes,notes,important,driving_time_preference,large_event,created_at,updated_at"
         )
         .in("status", a.status?.length ? a.status : ["new", "coordinated"])
         .order("created_at", { ascending: false });
@@ -906,6 +912,7 @@ const TOOLS: Tool[] = [
       notes: zClearableText("Notes / context"),
       important: zBool("Pin as high priority"),
       drivingTimePreference: zBool("Prefer scheduling it during driving time"),
+      largeEvent: zBool("A large event we only attend for its opening or closing (~10 min). Never requires a summary; on create, duration defaults to 10."),
       requestedBy: zRequestedBy,
     }),
     handler: async (a, ctx) => {
@@ -950,6 +957,7 @@ const TOOLS: Tool[] = [
       summary: zClearableText("Replace the written summary", 20000),
       important: zBool("Mark or unmark as important"),
       drivingTimePreference: zBool("Prefer scheduling it during driving time"),
+      largeEvent: zBool("A large event we only attend for its opening or closing (~10 min). Never requires a summary; on create, duration defaults to 10."),
       requestedBy: zRequestedBy,
     }),
     handler: async (a, ctx) => {
@@ -967,8 +975,10 @@ const TOOLS: Tool[] = [
         patch.scheduled_week = scheduledWeekForWindow(a.dateWindow);
       }
       if (a.requiresSummary !== undefined) patch.requires_summary = a.requiresSummary;
-      // פ"ע/פ"א never need a summary (same rule as the app).
-      if (isPEDiscussion(name)) patch.requires_summary = false;
+      if (a.largeEvent !== undefined) patch.large_event = a.largeEvent;
+      const largeEvent = (a.largeEvent ?? cur.large_event ?? false) as boolean;
+      // פ"ע/פ"א and large events never need a summary (same rule as the app).
+      if (isPEDiscussion(name) || largeEvent) patch.requires_summary = false;
       if (a.requiresSubstrate !== undefined) patch.requires_substrate = a.requiresSubstrate;
       if (a.requiresBashiReview !== undefined) patch.requires_bashi_review = a.requiresBashiReview;
       if (a.recurrence !== undefined) patch.recurrence = a.recurrence;
@@ -1005,7 +1015,7 @@ const TOOLS: Tool[] = [
       }
       if (!("date_window" in patch)) delete patch.scheduled_week;
 
-      const requiresSummary = !isPEDiscussion(name) && ((patch.requires_summary ?? cur.requires_summary) as boolean);
+      const requiresSummary = !isPEDiscussion(name) && !largeEvent && ((patch.requires_summary ?? cur.requires_summary) as boolean);
       if (a.status !== undefined && a.status !== cur.status && !a.force) {
         const allowed = allowedNextStatuses(cur.status, requiresSummary);
         if (!allowed.includes(a.status)) {

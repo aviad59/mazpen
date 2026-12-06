@@ -175,6 +175,11 @@ export interface Discussion {
   summary?: string;
   /** Prefer scheduling this discussion during driving/commute time. */
   drivingTimePreference?: boolean;
+  /**
+   * A large event we only drop into for its opening or closing (~10 min).
+   * Never requires a summary.
+   */
+  largeEvent?: boolean;
   cycles?: DiscussionCycle[];
   history: HistoryEvent[];
   createdAt: string;

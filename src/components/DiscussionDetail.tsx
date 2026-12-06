@@ -87,6 +87,7 @@ const EMPTY_EDIT: EditState = {
   recurrence: "none",
   durationMinutes: undefined,
   drivingTimePreference: false,
+  largeEvent: false,
   requiresBashiReview: false,
 };
 
@@ -124,6 +125,7 @@ export function DiscussionDetail({ open, discussion, onClose, isBashiUser }: Pro
       recurrence: discussion.recurrence,
       durationMinutes: discussion.durationMinutes,
       drivingTimePreference: discussion.drivingTimePreference ?? false,
+      largeEvent: discussion.largeEvent ?? false,
       requiresBashiReview: discussion.requiresBashiReview ?? false,
     });
     setEditing(true);
@@ -161,11 +163,12 @@ export function DiscussionDetail({ open, discussion, onClose, isBashiUser }: Pro
       optionalParticipantIds: edit.optionalParticipantIds.length ? edit.optionalParticipantIds : undefined,
       nonBlockingParticipantIds: edit.nonBlockingParticipantIds.length ? edit.nonBlockingParticipantIds : undefined,
       leaderId: editIsPE ? undefined : edit.leaderId,
-      requiresSummary: editIsPE ? false : edit.requiresSummary,
+      requiresSummary: editIsPE || edit.largeEvent ? false : edit.requiresSummary,
       requiresSubstrate: edit.requiresSubstrate,
       recurrence: edit.recurrence,
       durationMinutes: edit.durationMinutes,
       drivingTimePreference: edit.drivingTimePreference,
+      largeEvent: edit.largeEvent,
       // Bashi auto-clears the flag whenever they save any edit
       requiresBashiReview: isBashiUser ? false : edit.requiresBashiReview,
     };
@@ -318,6 +321,7 @@ export function DiscussionDetail({ open, discussion, onClose, isBashiUser }: Pro
       <div className="space-y-5">
         <div className="flex flex-wrap items-center gap-2">
           <StatusBadge status={d.status} />
+          {d.largeEvent && <Badge tone="accent">{T.largeEvent}</Badge>}
           {d.requiresSummary && <Badge tone="muted">דורש סיכום + הפצה</Badge>}
           {d.requiresSubstrate && <Badge tone="muted"><FileStack size={10} />דורש מצע</Badge>}
           {d.recurrence !== "none" && <Badge tone="accent">{RECURRENCE_LABEL[d.recurrence]}</Badge>}

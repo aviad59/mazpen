@@ -39,6 +39,7 @@ interface DiscussionRow {
   notes: string | null;
   summary: string | null;
   driving_time_preference: boolean | null;
+  large_event: boolean | null;
   important: boolean | null;
   cycles: DiscussionCycle[];
   history: HistoryEvent[];
@@ -85,8 +86,8 @@ function fromDiscussionRow(r: DiscussionRow): Discussion {
     optionalParticipantIds: r.optional_participant_ids ?? undefined,
     nonBlockingParticipantIds: r.non_blocking_participant_ids ?? undefined,
     leaderId: r.leader_id ?? undefined,
-    // פ"ע/פ"א never need a summary, whatever path created them (request approval, MCP, old data).
-    requiresSummary: r.requires_summary && !isPEDiscussion(r.name),
+    // פ"ע/פ"א and large events never need a summary, whatever path created them (request approval, MCP, old data).
+    requiresSummary: r.requires_summary && !isPEDiscussion(r.name) && !r.large_event,
     requiresSubstrate: r.requires_substrate ?? true,
     requiresBashiReview: r.requires_bashi_review ?? false,
     recurrence: r.recurrence ?? "none",
@@ -94,6 +95,7 @@ function fromDiscussionRow(r: DiscussionRow): Discussion {
     notes: r.notes ?? undefined,
     summary: r.summary ?? undefined,
     drivingTimePreference: r.driving_time_preference ?? false,
+    largeEvent: r.large_event ?? false,
     important: r.important ?? false,
     cycles: r.cycles?.length ? r.cycles : undefined,
     history: r.history ?? [],
@@ -114,7 +116,7 @@ function toDiscussionRow(d: Discussion): DiscussionRow {
     optional_participant_ids: d.optionalParticipantIds ?? null,
     non_blocking_participant_ids: d.nonBlockingParticipantIds ?? null,
     leader_id: d.leaderId ?? null,
-    requires_summary: d.requiresSummary && !isPEDiscussion(d.name),
+    requires_summary: d.requiresSummary && !isPEDiscussion(d.name) && !d.largeEvent,
     requires_substrate: d.requiresSubstrate,
     requires_bashi_review: d.requiresBashiReview ?? false,
     recurrence: d.recurrence,
@@ -122,6 +124,7 @@ function toDiscussionRow(d: Discussion): DiscussionRow {
     notes: d.notes ?? null,
     summary: d.summary ?? null,
     driving_time_preference: d.drivingTimePreference ?? false,
+    large_event: d.largeEvent ?? false,
     important: d.important ?? false,
     cycles: d.cycles ?? [],
     history: d.history,
@@ -177,7 +180,7 @@ export function createSupabaseRepo(_url: string, _anonKey: string): Repository {
       const { data, error } = await client
         .from("discussions")
         .select(
-          "id,name,status,date_window,scheduled_week,participant_ids,extra_participants,optional_participant_ids,non_blocking_participant_ids,leader_id,requires_summary,requires_substrate,requires_bashi_review,recurrence,duration_minutes,notes,summary,driving_time_preference,important,cycles,history,created_at,updated_at"
+          "id,name,status,date_window,scheduled_week,participant_ids,extra_participants,optional_participant_ids,non_blocking_participant_ids,leader_id,requires_summary,requires_substrate,requires_bashi_review,recurrence,duration_minutes,notes,summary,driving_time_preference,large_event,important,cycles,history,created_at,updated_at"
         )
         .limit(5000);
       if (error) throw error;

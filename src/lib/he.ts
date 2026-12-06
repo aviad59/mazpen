@@ -108,6 +108,8 @@ export const T = {
   addParticipant: "הוסף משתתף",
   selectLeader: "בחר מוביל",
   requiresSummary: "דורש סיכום (כולל אישור והפצה)",
+  largeEvent: "אירוע גדול",
+  largeEventHint: "מגיעים רק לפתיחה/סיום (~10 דק׳) — אין צורך בסיכום",
   requiresSubstrate: "האם צריך מצע",
   recurrence: "תדירות",
   addNote: "הוסף הערה...",

@@ -88,6 +88,10 @@ export function describeChanges(
     changes.push(`"עדיפות לזמן נהיגה" ${patch.drivingTimePreference ? "הופעלה" : "בוטלה"}`);
   }
 
+  if (patch.largeEvent !== undefined && patch.largeEvent !== (before.largeEvent ?? false)) {
+    changes.push(`"אירוע גדול" ${patch.largeEvent ? "הופעל" : "בוטל"}`);
+  }
+
   if (patch.requiresBashiReview !== undefined && patch.requiresBashiReview !== (before.requiresBashiReview ?? false)) {
     changes.push(`"דורש מעבר של בשי" ${patch.requiresBashiReview ? "הופעל" : "בוטל"}`);
   }

@@ -217,6 +217,7 @@ export type CreateDiscussionInput = {
   durationMinutes?: number;
   notes?: string;
   drivingTimePreference?: boolean;
+  largeEvent?: boolean;
   requiresBashiReview?: boolean;
   important?: boolean;
   /** Discussion born from a request: credit the requester as creator, not the approver. */
@@ -240,12 +241,13 @@ async function createDiscussion(input: CreateDiscussionInput): Promise<Discussio
     optionalParticipantIds: input.optionalParticipantIds,
     nonBlockingParticipantIds: input.nonBlockingParticipantIds,
     leaderId: input.leaderId,
-    requiresSummary: input.requiresSummary ?? true,
+    requiresSummary: input.largeEvent ? false : input.requiresSummary ?? true,
     requiresSubstrate: input.requiresSubstrate ?? true,
     recurrence: input.recurrence ?? "none",
     durationMinutes: input.durationMinutes,
     notes: input.notes,
     drivingTimePreference: input.drivingTimePreference ?? false,
+    largeEvent: input.largeEvent ?? false,
     requiresBashiReview: input.requiresBashiReview ?? false,
     important: input.important ?? false,
     history: input.fromRequest

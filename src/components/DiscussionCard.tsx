@@ -170,6 +170,9 @@ export function DiscussionCard({ discussion: d, lookupParticipant, onOpen, compa
         {d.recurrence !== "none" && (d.cycles?.length ?? 0) > 0 && (
           <Badge tone="muted">מחזור {(d.cycles?.length ?? 0) + 1}</Badge>
         )}
+        {d.largeEvent && (
+          <Badge tone="accent">{T.largeEvent}</Badge>
+        )}
         {d.drivingTimePreference && (
           <Badge tone="muted" className="gap-1 px-1.5">
             <Car size={13} />
