@@ -358,14 +358,14 @@ export function InboxView({ addOpen = false, onAddClose }: InboxViewProps) {
     });
   }
 
-  async function handleApprove(req: DiscussionRequest, leaderId?: string, dateWindow?: DateWindow) {
+  async function handleApprove(req: DiscussionRequest, leaderId: string | undefined, dateWindow: DateWindow, durationMinutes: number) {
     await createDiscussion({
       name: req.title,
       participantIds: req.participantIds,
       leaderId,
       notes: req.notes,
-      durationMinutes: req.durationMinutes,
-      dateWindow: dateWindow ?? "this_week",
+      durationMinutes,
+      dateWindow,
       fromRequest: {
         requesterName: req.requesterName,
         // Still pending, so updatedAt only moves when someone edited the request.

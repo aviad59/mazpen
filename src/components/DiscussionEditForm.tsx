@@ -128,7 +128,7 @@ export function DiscussionEditForm({ discussion, state, onChange, isBashiUser }:
       )}
 
       <div>
-        <Label>משך הדיון (דקות)</Label>
+        <Label>משך הדיון (דקות) *</Label>
         <Input
           type="number"
           min={1}

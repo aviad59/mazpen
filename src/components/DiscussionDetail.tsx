@@ -146,6 +146,7 @@ export function DiscussionDetail({ open, discussion, onClose, isBashiUser }: Pro
   const editIsValid =
     edit.name.trim().length > 0 &&
     editHasParticipants &&
+    !!edit.durationMinutes && !isNaN(edit.durationMinutes) && edit.durationMinutes > 0 &&
     (editIsPE || (
       !!edit.leaderId &&
       (edit.participantIds.includes(edit.leaderId) || edit.extraParticipants.includes(edit.leaderId))
