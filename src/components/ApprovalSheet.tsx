@@ -27,11 +27,12 @@ export function ApprovalSheet({ open, onClose, request, participants, lookupPart
     .map((id) => lookupParticipant(id))
     .filter((p): p is Participant => !!p);
 
-  const needsLeader = resolvedParticipants.length > 0;
+  const extraNames = request?.extraParticipants ?? [];
+  const needsLeader = resolvedParticipants.length > 0 || extraNames.length > 0;
 
   React.useEffect(() => {
     if (!open) return;
-    setLeaderId(request?.participantIds[0] ?? "");
+    setLeaderId(request?.participantIds[0] ?? request?.extraParticipants?.[0] ?? "");
     setDateWindow("this_week");
     setDurationMinutes(request?.durationMinutes?.toString() ?? "");
   }, [open, request]);
@@ -39,6 +40,8 @@ export function ApprovalSheet({ open, onClose, request, participants, lookupPart
   const leaderOptions = [
     { value: "", label: "ללא מוביל" },
     ...resolvedParticipants.map((p) => ({ value: p.id, label: p.name })),
+    // A temporary participant can lead; the discussion stores their name as leaderId.
+    ...extraNames.map((name) => ({ value: name, label: `${name} (זמני)` })),
   ];
 
   const parsedDuration = durationMinutes.trim() ? parseInt(durationMinutes, 10) : NaN;
@@ -87,7 +90,7 @@ export function ApprovalSheet({ open, onClose, request, participants, lookupPart
           </div>
         )}
 
-        {resolvedParticipants.length > 0 && (
+        {needsLeader && (
           <div>
             <p className="text-xs text-muted-foreground mb-1.5">משתתפים מוצעים</p>
             <div className="flex flex-wrap gap-1.5">
@@ -95,6 +98,13 @@ export function ApprovalSheet({ open, onClose, request, participants, lookupPart
                 <span key={p.id} className="flex items-center gap-1 text-xs bg-muted rounded-full px-2 py-1">
                   <Avatar name={p.name} size="xs" />
                   {p.name}
+                </span>
+              ))}
+              {extraNames.map((name) => (
+                <span key={`extra-${name}`} className="flex items-center gap-1 text-xs bg-muted rounded-full px-2 py-1">
+                  <Avatar name={name} size="xs" />
+                  {name}
+                  <span className="text-[10px] opacity-60">זמני</span>
                 </span>
               ))}
             </div>

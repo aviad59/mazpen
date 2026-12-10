@@ -1661,7 +1661,8 @@ const TOOLS: Tool[] = [
     name: "list_requests",
     description:
       "Return discussion requests submitted through the public form — by default only pending ones. " +
-      "Each item includes the requester, requested title, notes, suggested participants and duration.",
+      "Each item includes the requester, requested title, notes, suggested participants, temporary " +
+      "participants (free-text names not in the system) and duration.",
     annotations: { title: "List requests", ...READ },
     schema: z.strictObject({
       status: z.preprocess(listish, z.array(z.enum(["pending", "approved", "rejected"]))).optional()
@@ -1670,7 +1671,7 @@ const TOOLS: Tool[] = [
     handler: async (a, ctx) => {
       const { data, error } = await ctx.db
         .from("discussion_requests")
-        .select("id,title,requester_name,notes,participant_ids,duration_minutes,status,created_at,updated_at")
+        .select("*")
         .in("status", a.status?.length ? a.status : ["pending"])
         .order("created_at", { ascending: false });
       if (error) throw error;
@@ -1682,6 +1683,7 @@ const TOOLS: Tool[] = [
         status: r.status,
         notes: r.notes ?? undefined,
         suggestedParticipants: ((r.participant_ids as string[]) ?? []).map((pid) => resolveParticipant(pid, pMap)),
+        extraParticipants: (r.extra_participants as string[] | null)?.length ? r.extra_participants : undefined,
         durationMinutes: r.duration_minutes ?? undefined,
         createdAt: r.created_at,
       }));
@@ -1692,7 +1694,7 @@ const TOOLS: Tool[] = [
     name: "approve_request",
     description:
       "Approve a pending discussion request. Like the app, this creates the discussion from the request " +
-      "(title, suggested participants, duration and notes) and then marks the request approved. A leader " +
+      "(title, suggested and temporary participants, duration and notes) and then marks the request approved. A leader " +
       "(מוביל) is always required (unless it's a פ\"ע/פ\"א). A duration is required too: if the request has none, " +
       "pass durationMinutes. dateWindow defaults to this_week. " +
       "You can adjust the discussion with the same fields as create_discussion. " +
@@ -1707,7 +1709,10 @@ const TOOLS: Tool[] = [
       addParticipants: zRefs(`Participants to add to the requested ones. ${REF_HELP}`),
       removeParticipants: zRefs(`Requested participants to leave out. ${REF_HELP}`),
       optionalParticipants: zRefs(`Optional (רשות) participants. ${REF_HELP}`),
-      extraParticipants: zNames("Temporary participants who aren't in the system — free-text names."),
+      extraParticipants: zNames(
+        "Temporary participants who aren't in the system — free-text names. Default: the request's temporary " +
+          "participants; passing this replaces them."
+      ),
       requiresSummary: zBool("Whether a written summary is required (default: true)"),
       requiresSubstrate: zBool("Whether prep material (מצע) is required (default: true)"),
       recurrence: zRecurrence.optional().describe("How often the discussion repeats (default: none)"),
@@ -1736,6 +1741,7 @@ const TOOLS: Tool[] = [
             ...a,
             name,
             participants: requested.filter((pid) => !missing.includes(pid)),
+            extraParticipants: a.extraParticipants ?? ((r.extra_participants as string[] | null) ?? []),
             durationMinutes: a.durationMinutes ?? r.duration_minutes,
             notes: r.notes,
             requestedBy: a.requestedBy ?? (r.requester_name as string),

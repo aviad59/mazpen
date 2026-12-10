@@ -147,6 +147,9 @@ create policy "anon read participants"
   using (true);
 
 -- Anon may submit new requests only, with sane limits.
+-- (The anon policy below checks extra_participants, so make sure it exists.)
+alter table public.discussion_requests add column if not exists extra_participants text[] not null default array[]::text[];
+
 create policy "anon insert requests"
   on public.discussion_requests for insert to anon
   with check (
@@ -155,6 +158,8 @@ create policy "anon insert requests"
     and char_length(requester_name) between 1 and 200
     and coalesce(char_length(notes), 0) <= 10000
     and coalesce(array_length(participant_ids, 1), 0) <= 200
+    and coalesce(array_length(extra_participants, 1), 0) <= 50
+    and coalesce(char_length(array_to_string(extra_participants, '')), 0) <= 5000
   );
 
 commit;

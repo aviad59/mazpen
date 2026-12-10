@@ -7,6 +7,8 @@ interface RequestRow {
   requester_name: string;
   notes: string | null;
   participant_ids: string[];
+  /** Missing on databases that haven't run the migration yet. */
+  extra_participants?: string[] | null;
   duration_minutes: number | null;
   status: RequestStatus;
   created_at: string;
@@ -20,6 +22,7 @@ function fromRow(r: RequestRow): DiscussionRequest {
     requesterName: r.requester_name,
     notes: r.notes ?? undefined,
     participantIds: r.participant_ids ?? [],
+    extraParticipants: r.extra_participants?.length ? r.extra_participants : undefined,
     durationMinutes: r.duration_minutes ?? undefined,
     status: r.status,
     createdAt: r.created_at,
@@ -28,7 +31,7 @@ function fromRow(r: RequestRow): DiscussionRequest {
 }
 
 function toRow(r: DiscussionRequest): RequestRow {
-  return {
+  const row: RequestRow = {
     id: r.id,
     title: r.title,
     requester_name: r.requesterName,
@@ -39,6 +42,10 @@ function toRow(r: DiscussionRequest): RequestRow {
     created_at: r.createdAt,
     updated_at: r.updatedAt,
   };
+  // Only send the column when it's set (an empty array clears it), so requests
+  // without temporary participants keep working before the migration is run.
+  if (r.extraParticipants !== undefined) row.extra_participants = r.extraParticipants;
+  return row;
 }
 
 export async function listRequests(): Promise<DiscussionRequest[]> {

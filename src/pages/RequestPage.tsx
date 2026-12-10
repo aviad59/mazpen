@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Compass, CheckCircle2, Loader2 } from "lucide-react";
+import { Compass, CheckCircle2, Loader2, UserPlus, X } from "lucide-react";
 import { Input, Textarea, Label } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -22,6 +22,7 @@ export function RequestPage() {
   const [notes, setNotes] = React.useState("");
   const [durationMinutes, setDurationMinutes] = React.useState("");
   const [selectedIds, setSelectedIds] = React.useState<string[]>([]);
+  const [extraNames, setExtraNames] = React.useState<string[]>([]);
   const [participants, setParticipants] = React.useState<PublicParticipant[]>([]);
   const [participantsLoading, setParticipantsLoading] = React.useState(true);
   const [submitting, setSubmitting] = React.useState(false);
@@ -51,6 +52,25 @@ export function RequestPage() {
     );
   }
 
+  const trimmedSearch = search.trim();
+  // Offer a temporary participant when the typed name isn't an exact match.
+  const canAddTemp =
+    trimmedSearch.length > 0 &&
+    !participants.some((p) => p.name === trimmedSearch) &&
+    !extraNames.includes(trimmedSearch);
+
+  function addTemp() {
+    if (!canAddTemp) return;
+    setExtraNames((prev) => [...prev, trimmedSearch]);
+    setSearch("");
+  }
+
+  function removeTemp(name: string) {
+    setExtraNames((prev) => prev.filter((n) => n !== name));
+  }
+
+  const selectedCount = selectedIds.length + extraNames.length;
+
   const canSubmit = title.trim().length > 0 && requesterName.trim().length > 0 && !submitting;
 
   async function handleSubmit(e: React.FormEvent) {
@@ -65,6 +85,7 @@ export function RequestPage() {
         requesterName,
         notes: notes || undefined,
         participantIds: selectedIds,
+        extraParticipants: extraNames,
         durationMinutes: parsedDuration && !isNaN(parsedDuration) ? parsedDuration : undefined,
       });
       setSubmitted(true);
@@ -105,6 +126,7 @@ export function RequestPage() {
                 setNotes("");
                 setDurationMinutes("");
                 setSelectedIds([]);
+                setExtraNames([]);
                 setSubmitted(false);
               }}
             >
@@ -171,9 +193,47 @@ export function RequestPage() {
                 <Input
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      // Enter adds the typed name as a temporary participant instead of submitting.
+                      e.preventDefault();
+                      addTemp();
+                    }
+                  }}
                   placeholder="חיפוש לפי שם, תפקיד..."
                   className="mb-2"
                 />
+                {extraNames.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 mb-2">
+                    {extraNames.map((name) => (
+                      <span
+                        key={name}
+                        className="flex items-center gap-1 text-xs bg-muted rounded-full ps-2 pe-1 py-1"
+                      >
+                        {name}
+                        <span className="text-[10px] opacity-60">זמני</span>
+                        <button
+                          type="button"
+                          onClick={() => removeTemp(name)}
+                          className="p-0.5 rounded-full hover:bg-background/60 text-muted-foreground"
+                          aria-label={`הסר את ${name}`}
+                        >
+                          <X size={12} />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+                {canAddTemp && (
+                  <button
+                    type="button"
+                    onClick={addTemp}
+                    className="w-full flex items-center gap-2 text-sm text-accent rounded-lg border border-dashed border-accent/40 px-3 py-2 mb-2 hover:bg-accent/5 transition-colors"
+                  >
+                    <UserPlus size={15} />
+                    הוסף &quot;{trimmedSearch}&quot; כמשתתף זמני
+                  </button>
+                )}
                 {participantsLoading ? (
                   <div className="flex items-center justify-center py-6 text-muted-foreground gap-2 text-sm">
                     <Loader2 size={16} className="animate-spin" />
@@ -219,11 +279,14 @@ export function RequestPage() {
                     )}
                   </Card>
                 )}
-                {selectedIds.length > 0 && (
+                {selectedCount > 0 && (
                   <p className="text-xs text-muted-foreground mt-1.5">
-                    {selectedIds.length} משתתפים נבחרו
+                    {selectedCount} משתתפים נבחרו
                   </p>
                 )}
+                <p className="text-xs text-muted-foreground mt-1">
+                  לא מצאת משתתף? הקלד את שמו בחיפוש והוסף אותו כמשתתף זמני.
+                </p>
               </div>
             </div>
 
