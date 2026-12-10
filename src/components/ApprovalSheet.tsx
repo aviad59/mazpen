@@ -1,6 +1,6 @@
 import * as React from "react";
 import { Sheet } from "./ui/Sheet";
-import { Label } from "./ui/Input";
+import { Input, Label } from "./ui/Input";
 import { Select } from "./ui/Select";
 import { Button } from "./ui/Button";
 import { Avatar } from "./ui/Avatar";
@@ -14,38 +14,45 @@ interface Props {
   request: DiscussionRequest | null;
   participants: Participant[];
   lookupParticipant: (id: string) => Participant | undefined;
-  onApprove: (req: DiscussionRequest, leaderId?: string, dateWindow?: DateWindow) => Promise<void>;
+  onApprove: (req: DiscussionRequest, leaderId: string | undefined, dateWindow: DateWindow, durationMinutes: number) => Promise<void>;
 }
 
 export function ApprovalSheet({ open, onClose, request, participants, lookupParticipant, onApprove }: Props) {
   const [leaderId, setLeaderId] = React.useState("");
   const [dateWindow, setDateWindow] = React.useState<DateWindow>("this_week");
+  const [durationMinutes, setDurationMinutes] = React.useState("");
   const [saving, setSaving] = React.useState(false);
 
   const resolvedParticipants = (request?.participantIds ?? [])
     .map((id) => lookupParticipant(id))
     .filter((p): p is Participant => !!p);
 
-  const needsLeader = resolvedParticipants.length > 0;
+  const extraNames = request?.extraParticipants ?? [];
+  const needsLeader = resolvedParticipants.length > 0 || extraNames.length > 0;
 
   React.useEffect(() => {
     if (!open) return;
-    setLeaderId(request?.participantIds[0] ?? "");
+    setLeaderId(request?.participantIds[0] ?? request?.extraParticipants?.[0] ?? "");
     setDateWindow("this_week");
+    setDurationMinutes(request?.durationMinutes?.toString() ?? "");
   }, [open, request]);
 
   const leaderOptions = [
     { value: "", label: "ללא מוביל" },
     ...resolvedParticipants.map((p) => ({ value: p.id, label: p.name })),
+    // A temporary participant can lead; the discussion stores their name as leaderId.
+    ...extraNames.map((name) => ({ value: name, label: `${name} (זמני)` })),
   ];
 
-  const canApprove = !saving && (!needsLeader || !!leaderId);
+  const parsedDuration = durationMinutes.trim() ? parseInt(durationMinutes, 10) : NaN;
+  const hasDuration = !isNaN(parsedDuration) && parsedDuration > 0;
+  const canApprove = !saving && (!needsLeader || !!leaderId) && hasDuration;
 
   async function handleApprove() {
     if (!request || !canApprove) return;
     setSaving(true);
     try {
-      await onApprove(request, leaderId || undefined, dateWindow);
+      await onApprove(request, leaderId || undefined, dateWindow, parsedDuration);
       onClose();
     } finally {
       setSaving(false);
@@ -83,7 +90,7 @@ export function ApprovalSheet({ open, onClose, request, participants, lookupPart
           </div>
         )}
 
-        {resolvedParticipants.length > 0 && (
+        {needsLeader && (
           <div>
             <p className="text-xs text-muted-foreground mb-1.5">משתתפים מוצעים</p>
             <div className="flex flex-wrap gap-1.5">
@@ -91,6 +98,13 @@ export function ApprovalSheet({ open, onClose, request, participants, lookupPart
                 <span key={p.id} className="flex items-center gap-1 text-xs bg-muted rounded-full px-2 py-1">
                   <Avatar name={p.name} size="xs" />
                   {p.name}
+                </span>
+              ))}
+              {extraNames.map((name) => (
+                <span key={`extra-${name}`} className="flex items-center gap-1 text-xs bg-muted rounded-full px-2 py-1">
+                  <Avatar name={name} size="xs" />
+                  {name}
+                  <span className="text-[10px] opacity-60">זמני</span>
                 </span>
               ))}
             </div>
@@ -110,6 +124,21 @@ export function ApprovalSheet({ open, onClose, request, participants, lookupPart
             )}
           </div>
         )}
+
+        <div>
+          <Label>משך הדיון (דקות) *</Label>
+          <Input
+            type="number"
+            min={1}
+            max={480}
+            value={durationMinutes}
+            onChange={(e) => setDurationMinutes(e.target.value)}
+            placeholder="לדוגמה: 60"
+          />
+          {!hasDuration && (
+            <p className="text-xs text-muted-foreground mt-1">יש להזין משך דיון לפני האישור</p>
+          )}
+        </div>
 
         <div>
           <Label>מתי יתקיים הדיון?</Label>

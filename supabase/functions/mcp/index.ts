@@ -209,9 +209,9 @@ const zText = (description: string, max = 300) =>
 const zClearableText = (description: string, max = 5000) =>
   z.string().trim().max(max).nullable().optional().describe(description);
 
-const zMinutes = (description: string) =>
-  z.preprocess(numish, z.number().int("must be a whole number of minutes").min(0).max(1440).nullable())
-    .optional()
+/** Required duration (a discussion can't exist without one). */
+const zRequiredMinutes = (description: string) =>
+  z.preprocess(numish, z.number().int("must be a whole number of minutes").min(1, "must be at least 1 minute").max(1440))
     .describe(description);
 
 const zStatus = z.enum(STATUSES);
@@ -751,6 +751,11 @@ interface NewDiscussionInput extends ParticipantChanges {
 }
 
 async function insertDiscussion(ctx: Ctx, input: NewDiscussionInput, defaultWindow: string): Promise<AnyRow> {
+  // A large event defaults to ~10 minutes; anything else needs a duration.
+  const durationMinutes = input.durationMinutes || (input.largeEvent ? 10 : null);
+  if (!durationMinutes || durationMinutes < 1) {
+    throw new ToolError("durationMinutes is required — a discussion can't be created without a duration (in minutes).");
+  }
   const state = await applyParticipantChanges(
     ctx,
     { participant_ids: [], optional_participant_ids: [], extra_participants: [], leader_id: null },
@@ -772,7 +777,7 @@ async function insertDiscussion(ctx: Ctx, input: NewDiscussionInput, defaultWind
     requires_substrate: input.requiresSubstrate ?? true,
     requires_bashi_review: input.requiresBashiReview ?? false,
     recurrence: input.recurrence ?? "none",
-    duration_minutes: input.durationMinutes || (input.largeEvent ? 10 : null),
+    duration_minutes: durationMinutes,
     notes: input.notes || null,
     summary: null,
     driving_time_preference: input.drivingTimePreference ?? false,
@@ -834,43 +839,120 @@ const TOOLS: Tool[] = [
   defineTool({
     name: "list_discussions",
     description:
-      "List discussions. By default only active ones (status new or coordinated); pass `status` to see others. " +
+      "List discussions. By default only active ones (status new or coordinated); pass `status` to see others " +
+      "(\"all\" for every status). All filters combine (AND). People filters accept ids, names or aliases: " +
+      "`participants` (with `participantMatch` any/all), `excludeParticipants`, `leader`, `groups` (any member of " +
+      "the group takes part) and `extraParticipant` (temporary names). Optional (רשות) people count as participants. " +
       "Each item includes the scheduling window, participants with their roles, the leader, duration, notes and " +
       "flags. Each item has a `url` that opens the discussion in the app — include it whenever you mention or " +
       "send a discussion to someone. Use get_discussion for the summary and history.",
     annotations: { title: "List discussions", ...READ },
     schema: z.strictObject({
-      status: z.preprocess(listish, z.array(zStatus)).optional()
-        .describe("Statuses to include (default: new, coordinated)."),
-      dateWindow: zWindow.optional().describe("Only discussions in this scheduling window."),
+      status: z.preprocess(listish, z.array(z.enum([...STATUSES, "all"] as const))).optional()
+        .describe("Statuses to include (default: new, coordinated). \"all\" includes every status."),
+      dateWindow: z.preprocess(listish, z.array(zWindow)).optional()
+        .describe("Only discussions in these scheduling windows."),
       participant: zText("Only discussions this participant (id, name or alias) takes part in or leads."),
+      participants: zRefs(`Only discussions with these participants (or led by them). ${REF_HELP}`),
+      participantMatch: z.enum(["all", "any"]).optional()
+        .describe("With `participants`: all of them must take part (default) or any one of them."),
+      excludeParticipants: zRefs(`Leave out discussions these participants take part in or lead. ${REF_HELP}`),
+      leader: zText("Only discussions led by this participant (id, name or alias) or temporary participant name."),
+      noLeader: zBool("true: only discussions without a leader; false: only ones with a leader."),
+      groups: zRefs("Only discussions where at least one member of any of these groups (id or name) takes part."),
+      extraParticipant: zText("Only discussions with a temporary participant whose name contains this text."),
       query: zText("Only discussions whose name or notes contain this text."),
       important: zBool("Only discussions marked (true) or not marked (false) as important."),
+      requiresSummary: zBool("Filter by whether a written summary is required."),
+      requiresSubstrate: zBool("Filter by whether prep material (מצע) is required."),
+      requiresBashiReview: zBool("Filter by whether בשי review is pending."),
+      drivingTimePreference: zBool("Filter by the driving-time preference."),
+      recurring: zBool("true: only recurring discussions; false: only one-off ones."),
+      recurrence: z.preprocess(listish, z.array(zRecurrence)).optional().describe("Only these recurrence patterns."),
+      minDurationMinutes: z.preprocess(numish, z.number().int().min(0)).optional().describe("Duration at least this many minutes."),
+      maxDurationMinutes: z.preprocess(numish, z.number().int().min(0)).optional().describe("Duration at most this many minutes."),
+      createdAfter: zText("Only discussions created on/after this date (YYYY-MM-DD or ISO timestamp).", 40),
+      createdBefore: zText("Only discussions created before this date (YYYY-MM-DD or ISO timestamp).", 40),
+      limit: z.preprocess(numish, z.number().int().min(1).max(500)).optional().describe("Return at most this many (newest first)."),
     }),
     handler: async (a, ctx) => {
       const people = await ctx.participants();
       const problems: string[] = [];
       const who = a.participant ? lookup(PARTICIPANT, people, a.participant, "participant", problems) : undefined;
+      const wanted = a.participants?.length ? lookupIds(PARTICIPANT, people, a.participants, "participants", problems) : [];
+      const excluded = a.excludeParticipants?.length
+        ? lookupIds(PARTICIPANT, people, a.excludeParticipants, "excludeParticipants", problems)
+        : [];
+      // A leader may be a temporary participant (free-text name) — only resolve when it matches a real person.
+      let leaderId: string | undefined;
+      let leaderName: string | undefined;
+      if (a.leader) {
+        const leaderProblems: string[] = [];
+        const row = lookup(PARTICIPANT, people, a.leader, "leader", leaderProblems);
+        if (row) leaderId = row.id as string;
+        else leaderName = a.leader;
+      }
+      const groupMembers = new Set<string>();
+      if (a.groups?.length) {
+        const groups = await ctx.groups();
+        a.groups.forEach((ref: string, i: number) => {
+          const g = lookup(GROUP, groups, ref, `groups[${i}]`, problems);
+          ((g?.participant_ids as string[]) ?? []).forEach((id) => groupMembers.add(id));
+        });
+      }
+      const parseDate = (v: string | undefined, path: string) => {
+        if (!v) return undefined;
+        const t = Date.parse(v);
+        if (isNaN(t)) problems.push(`${path}: "${v}" is not a valid date (use YYYY-MM-DD).`);
+        return isNaN(t) ? undefined : new Date(t).toISOString();
+      };
+      const createdAfter = parseDate(a.createdAfter, "createdAfter");
+      const createdBefore = parseDate(a.createdBefore, "createdBefore");
       failIfAny(problems);
 
+      const statuses = a.status?.length ? a.status : ["new", "coordinated"];
       let q = ctx.db
         .from("discussions")
         .select(
           "id,name,status,date_window,scheduled_week,participant_ids,extra_participants,optional_participant_ids,leader_id,requires_summary,requires_substrate,requires_bashi_review,recurrence,duration_minutes,notes,important,driving_time_preference,large_event,created_at,updated_at"
         )
-        .in("status", a.status?.length ? a.status : ["new", "coordinated"])
         .order("created_at", { ascending: false });
-      if (a.dateWindow) q = q.eq("date_window", a.dateWindow);
+      if (!statuses.includes("all")) q = q.in("status", statuses);
+      if (a.dateWindow?.length) q = q.in("date_window", a.dateWindow);
       if (a.important !== undefined) q = q.eq("important", a.important);
+      if (a.requiresSummary !== undefined) q = q.eq("requires_summary", a.requiresSummary);
+      if (a.requiresSubstrate !== undefined) q = q.eq("requires_substrate", a.requiresSubstrate);
+      if (a.requiresBashiReview !== undefined) q = q.eq("requires_bashi_review", a.requiresBashiReview);
+      if (a.drivingTimePreference !== undefined) q = q.eq("driving_time_preference", a.drivingTimePreference);
+      if (a.recurrence?.length) q = q.in("recurrence", a.recurrence);
+      if (a.recurring === true) q = q.neq("recurrence", "none");
+      if (a.recurring === false) q = q.eq("recurrence", "none");
+      if (a.minDurationMinutes !== undefined) q = q.gte("duration_minutes", a.minDurationMinutes);
+      if (a.maxDurationMinutes !== undefined) q = q.lte("duration_minutes", a.maxDurationMinutes);
+      if (createdAfter) q = q.gte("created_at", createdAfter);
+      if (createdBefore) q = q.lt("created_at", createdBefore);
       const { data, error } = await q;
       if (error) throw error;
 
       const text = a.query ? norm(a.query) : null;
+      const extraText = a.extraParticipant ? norm(a.extraParticipant) : null;
       const pMap = buildParticipantMap(people);
-      return ((data ?? []) as AnyRow[])
-        .filter((d) => !who || ((d.participant_ids as string[]) ?? []).includes(who.id) || d.leader_id === who.id)
+      const involves = (d: AnyRow, id: string) =>
+        ((d.participant_ids as string[]) ?? []).includes(id) || d.leader_id === id;
+      const matchAll = a.participantMatch !== "any";
+
+      const out = ((data ?? []) as AnyRow[])
+        .filter((d) => !who || involves(d, who.id as string))
+        .filter((d) => !wanted.length || (matchAll ? wanted.every((id) => involves(d, id)) : wanted.some((id) => involves(d, id))))
+        .filter((d) => !excluded.some((id) => involves(d, id)))
+        .filter((d) => !leaderId || d.leader_id === leaderId)
+        .filter((d) => !leaderName || norm((d.leader_id as string) ?? "") === norm(leaderName))
+        .filter((d) => a.noLeader === undefined || !d.leader_id === a.noLeader)
+        .filter((d) => !groupMembers.size || ((d.participant_ids as string[]) ?? []).some((id) => groupMembers.has(id)))
+        .filter((d) => !extraText || ((d.extra_participants as string[] | null) ?? []).some((n) => norm(n).includes(extraText)))
         .filter((d) => !text || norm(`${d.name} ${d.notes ?? ""}`).includes(text))
         .map((d) => discussionOut(d, pMap));
+      return a.limit ? out.slice(0, a.limit) : out;
     },
   }),
 
@@ -890,7 +972,7 @@ const TOOLS: Tool[] = [
   defineTool({
     name: "create_discussion",
     description:
-      "Create a new discussion (status: new). Name and leader are required. " +
+      "Create a new discussion (status: new). Name, duration (durationMinutes) and leader are required. " +
       "Participants may be given by id, exact name or alias; `groups` adds every member of those groups. " +
       "A leader (מוביל) is always required, unless the name starts with פ\"ע/פ\"א (those have no leader). " +
       "The leader must be a non-optional participant or one of the temporary `extraParticipants`. " +
@@ -908,7 +990,7 @@ const TOOLS: Tool[] = [
       requiresSubstrate: zBool("Whether prep material (מצע) is required (default: true)"),
       requiresBashiReview: zBool("Whether בשי must review it before it proceeds (default: false)"),
       recurrence: zRecurrence.optional().describe("How often the discussion repeats (default: none)"),
-      durationMinutes: zMinutes("Duration in minutes"),
+      durationMinutes: zRequiredMinutes("Duration in minutes (required)"),
       notes: zClearableText("Notes / context"),
       important: zBool("Pin as high priority"),
       drivingTimePreference: zBool("Prefer scheduling it during driving time"),
@@ -931,7 +1013,7 @@ const TOOLS: Tool[] = [
       "Status moves follow the app: new → coordinated → waiting_summary (or occurred when no summary is required) → " +
       "distributed, one step back, or cancelled from anywhere; pass force: true for any other move. " +
       "A recurring discussion that reaches its last status is archived as a completed cycle and reopens as new / this_week. " +
-      "Setting dateWindow also updates scheduledWeek. Pass null (or \"\") to clear leader, notes, summary or durationMinutes.",
+      "Setting dateWindow also updates scheduledWeek. Pass null (or \"\") to clear leader, notes or summary. The duration can be changed but not cleared.",
     annotations: { title: "Update discussion", ...WRITE },
     schema: z.strictObject({
       id: zId("Discussion"),
@@ -952,7 +1034,7 @@ const TOOLS: Tool[] = [
       requiresSubstrate: zBool("Whether prep material (מצע) is required"),
       requiresBashiReview: zBool("Whether בשי must review it"),
       recurrence: zRecurrence.optional().describe("How often the discussion repeats"),
-      durationMinutes: zMinutes("Duration in minutes; 0 or null clears"),
+      durationMinutes: zRequiredMinutes("New duration in minutes (can't be cleared)").optional(),
       notes: zClearableText("Replace the notes. Use add_note to append instead."),
       summary: zClearableText("Replace the written summary", 20000),
       important: zBool("Mark or unmark as important"),
@@ -982,7 +1064,7 @@ const TOOLS: Tool[] = [
       if (a.requiresSubstrate !== undefined) patch.requires_substrate = a.requiresSubstrate;
       if (a.requiresBashiReview !== undefined) patch.requires_bashi_review = a.requiresBashiReview;
       if (a.recurrence !== undefined) patch.recurrence = a.recurrence;
-      if (a.durationMinutes !== undefined) patch.duration_minutes = a.durationMinutes || null;
+      if (a.durationMinutes !== undefined) patch.duration_minutes = a.durationMinutes;
       if (a.notes !== undefined) patch.notes = a.notes || null;
       if (a.summary !== undefined) patch.summary = a.summary || null;
       if (a.important !== undefined) patch.important = a.important;
@@ -1591,7 +1673,8 @@ const TOOLS: Tool[] = [
     name: "list_requests",
     description:
       "Return discussion requests submitted through the public form — by default only pending ones. " +
-      "Each item includes the requester, requested title, notes, suggested participants and duration.",
+      "Each item includes the requester, requested title, notes, suggested participants, temporary " +
+      "participants (free-text names not in the system) and duration.",
     annotations: { title: "List requests", ...READ },
     schema: z.strictObject({
       status: z.preprocess(listish, z.array(z.enum(["pending", "approved", "rejected"]))).optional()
@@ -1600,7 +1683,7 @@ const TOOLS: Tool[] = [
     handler: async (a, ctx) => {
       const { data, error } = await ctx.db
         .from("discussion_requests")
-        .select("id,title,requester_name,notes,participant_ids,duration_minutes,status,created_at,updated_at")
+        .select("*")
         .in("status", a.status?.length ? a.status : ["pending"])
         .order("created_at", { ascending: false });
       if (error) throw error;
@@ -1612,6 +1695,7 @@ const TOOLS: Tool[] = [
         status: r.status,
         notes: r.notes ?? undefined,
         suggestedParticipants: ((r.participant_ids as string[]) ?? []).map((pid) => resolveParticipant(pid, pMap)),
+        extraParticipants: (r.extra_participants as string[] | null)?.length ? r.extra_participants : undefined,
         durationMinutes: r.duration_minutes ?? undefined,
         createdAt: r.created_at,
       }));
@@ -1622,8 +1706,9 @@ const TOOLS: Tool[] = [
     name: "approve_request",
     description:
       "Approve a pending discussion request. Like the app, this creates the discussion from the request " +
-      "(title, suggested participants, duration and notes) and then marks the request approved. A leader " +
-      "(מוביל) is always required (unless it's a פ\"ע/פ\"א). dateWindow defaults to this_week. " +
+      "(title, suggested and temporary participants, duration and notes) and then marks the request approved. A leader " +
+      "(מוביל) is always required (unless it's a פ\"ע/פ\"א). A duration is required too: if the request has none, " +
+      "pass durationMinutes. dateWindow defaults to this_week. " +
       "You can adjust the discussion with the same fields as create_discussion. " +
       "Pass createDiscussion: false to only mark the request approved.",
     annotations: { title: "Approve request", ...WRITE },
@@ -1636,10 +1721,14 @@ const TOOLS: Tool[] = [
       addParticipants: zRefs(`Participants to add to the requested ones. ${REF_HELP}`),
       removeParticipants: zRefs(`Requested participants to leave out. ${REF_HELP}`),
       optionalParticipants: zRefs(`Optional (רשות) participants. ${REF_HELP}`),
-      extraParticipants: zNames("Temporary participants who aren't in the system — free-text names."),
+      extraParticipants: zNames(
+        "Temporary participants who aren't in the system — free-text names. Default: the request's temporary " +
+          "participants; passing this replaces them."
+      ),
       requiresSummary: zBool("Whether a written summary is required (default: true)"),
       requiresSubstrate: zBool("Whether prep material (מצע) is required (default: true)"),
       recurrence: zRecurrence.optional().describe("How often the discussion repeats (default: none)"),
+      durationMinutes: zRequiredMinutes("Duration in minutes (default: the request's duration; required if the request has none)").optional(),
       important: zBool("Pin as high priority"),
       requestedBy: zText("Who asked you to approve it (default: the requester's name)", 100),
     }),
@@ -1664,7 +1753,8 @@ const TOOLS: Tool[] = [
             ...a,
             name,
             participants: requested.filter((pid) => !missing.includes(pid)),
-            durationMinutes: r.duration_minutes,
+            extraParticipants: a.extraParticipants ?? ((r.extra_participants as string[] | null) ?? []),
+            durationMinutes: a.durationMinutes ?? r.duration_minutes,
             notes: r.notes,
             requestedBy: a.requestedBy ?? (r.requester_name as string),
           },

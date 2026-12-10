@@ -121,6 +121,8 @@ export interface DiscussionRequest {
   requesterName: string;
   notes?: string;
   participantIds: string[];
+  /** Temporary (ad-hoc) participant names who aren't in the system. */
+  extraParticipants?: string[];
   durationMinutes?: number;
   status: RequestStatus;
   createdAt: string;

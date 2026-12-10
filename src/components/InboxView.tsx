@@ -40,7 +40,7 @@ interface EditSheetProps {
   request: DiscussionRequest | null;
   participants: Participant[];
   onCreate: (input: { name: string; role?: string; unit?: string }) => Promise<Participant>;
-  onSave: (id: string, patch: Partial<Pick<DiscussionRequest, "title" | "requesterName" | "notes" | "participantIds" | "durationMinutes">>) => Promise<void>;
+  onSave: (id: string, patch: Partial<Pick<DiscussionRequest, "title" | "requesterName" | "notes" | "participantIds" | "extraParticipants" | "durationMinutes">>) => Promise<void>;
 }
 
 function EditSheet({ open, onClose, request, participants, onCreate, onSave }: EditSheetProps) {
@@ -49,6 +49,7 @@ function EditSheet({ open, onClose, request, participants, onCreate, onSave }: E
   const [notes, setNotes] = React.useState("");
   const [durationMinutes, setDurationMinutes] = React.useState("");
   const [selectedIds, setSelectedIds] = React.useState<string[]>([]);
+  const [extraNames, setExtraNames] = React.useState<string[]>([]);
   const [saving, setSaving] = React.useState(false);
 
   React.useEffect(() => {
@@ -58,6 +59,7 @@ function EditSheet({ open, onClose, request, participants, onCreate, onSave }: E
     setNotes(request.notes ?? "");
     setDurationMinutes(request.durationMinutes?.toString() ?? "");
     setSelectedIds(request.participantIds);
+    setExtraNames(request.extraParticipants ?? []);
   }, [open, request]);
 
   const canSave = title.trim().length > 0 && requesterName.trim().length > 0 && !saving;
@@ -72,6 +74,8 @@ function EditSheet({ open, onClose, request, participants, onCreate, onSave }: E
         requesterName: requesterName.trim(),
         notes: notes.trim() || undefined,
         participantIds: selectedIds,
+        // Leave the field out when there were and are none (see requestsDb.toRow).
+        extraParticipants: extraNames.length || request.extraParticipants?.length ? extraNames : undefined,
         durationMinutes: parsedDuration && !isNaN(parsedDuration) ? parsedDuration : undefined,
       });
       onClose();
@@ -128,6 +132,8 @@ function EditSheet({ open, onClose, request, participants, onCreate, onSave }: E
             value={selectedIds}
             onChange={setSelectedIds}
             onCreate={onCreate}
+            extraValue={extraNames}
+            onExtraChange={setExtraNames}
           />
         </div>
       </div>
@@ -150,6 +156,7 @@ function AddRequestSheet({ open, onClose, participants, onCreate }: AddRequestSh
   const [notes, setNotes] = React.useState("");
   const [durationMinutes, setDurationMinutes] = React.useState("");
   const [selectedIds, setSelectedIds] = React.useState<string[]>([]);
+  const [extraNames, setExtraNames] = React.useState<string[]>([]);
   const [saving, setSaving] = React.useState(false);
 
   React.useEffect(() => {
@@ -159,6 +166,7 @@ function AddRequestSheet({ open, onClose, participants, onCreate }: AddRequestSh
     setNotes("");
     setDurationMinutes("");
     setSelectedIds([]);
+    setExtraNames([]);
   }, [open]);
 
   const canSave = title.trim().length > 0 && requesterName.trim().length > 0 && !saving;
@@ -173,6 +181,7 @@ function AddRequestSheet({ open, onClose, participants, onCreate }: AddRequestSh
         requesterName: requesterName.trim(),
         notes: notes.trim() || undefined,
         participantIds: selectedIds,
+        extraParticipants: extraNames,
         durationMinutes: parsedDuration && !isNaN(parsedDuration) ? parsedDuration : undefined,
       });
       onClose();
@@ -227,6 +236,8 @@ function AddRequestSheet({ open, onClose, participants, onCreate }: AddRequestSh
             value={selectedIds}
             onChange={setSelectedIds}
             onCreate={onCreate}
+            extraValue={extraNames}
+            onExtraChange={setExtraNames}
           />
         </div>
       </div>
@@ -288,12 +299,19 @@ function RequestCard({ req, lookupParticipant, onApprove, onEdit, onReject, onDe
         <p className="text-sm text-muted-foreground whitespace-pre-wrap">{req.notes}</p>
       )}
 
-      {resolvedParticipants.length > 0 && (
+      {(resolvedParticipants.length > 0 || !!req.extraParticipants?.length) && (
         <div className="flex flex-wrap gap-1.5">
           {resolvedParticipants.map((p) => (
             <span key={p.id} className="flex items-center gap-1 text-xs bg-muted rounded-full px-2 py-1">
               <Avatar name={p.name} size="xs" />
               {p.name}
+            </span>
+          ))}
+          {req.extraParticipants?.map((name) => (
+            <span key={`extra-${name}`} className="flex items-center gap-1 text-xs bg-muted rounded-full px-2 py-1">
+              <Avatar name={name} size="xs" />
+              {name}
+              <span className="text-[10px] opacity-60">זמני</span>
             </span>
           ))}
         </div>
@@ -358,14 +376,15 @@ export function InboxView({ addOpen = false, onAddClose }: InboxViewProps) {
     });
   }
 
-  async function handleApprove(req: DiscussionRequest, leaderId?: string, dateWindow?: DateWindow) {
+  async function handleApprove(req: DiscussionRequest, leaderId: string | undefined, dateWindow: DateWindow, durationMinutes: number) {
     await createDiscussion({
       name: req.title,
       participantIds: req.participantIds,
+      extraParticipants: req.extraParticipants?.length ? req.extraParticipants : undefined,
       leaderId,
       notes: req.notes,
-      durationMinutes: req.durationMinutes,
-      dateWindow: dateWindow ?? "this_week",
+      durationMinutes,
+      dateWindow,
       fromRequest: {
         requesterName: req.requesterName,
         // Still pending, so updatedAt only moves when someone edited the request.
@@ -375,7 +394,7 @@ export function InboxView({ addOpen = false, onAddClose }: InboxViewProps) {
     await approveRequest(req.id);
   }
 
-  async function handleEdit(id: string, patch: Partial<Pick<DiscussionRequest, "title" | "requesterName" | "notes" | "participantIds">>) {
+  async function handleEdit(id: string, patch: Partial<Pick<DiscussionRequest, "title" | "requesterName" | "notes" | "participantIds" | "extraParticipants" | "durationMinutes">>) {
     await updateRequest(id, patch);
   }
 
