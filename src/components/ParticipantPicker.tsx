@@ -152,8 +152,23 @@ export function ParticipantPicker({
   function addAsTemp() {
     const name = query.trim();
     if (!name || !onExtraChange) return;
-    onExtraChange([...extraValue, name]);
+    if (!extraValue.includes(name)) onExtraChange([...extraValue, name]);
     setQuery("");
+  }
+
+  /** Enter: pick the first suggestion, or add the text as a temporary participant. */
+  function handleSearchEnter() {
+    if (!query.trim()) return;
+    const first = filtered[0];
+    if (first) {
+      // Select only — never unselect someone who is already in.
+      if (!value.includes(first.id)) toggle(first.id);
+      setQuery("");
+    } else if (onExtraChange) {
+      addAsTemp();
+    } else if (onCreate) {
+      startCreate();
+    }
   }
 
   function addGroup(groupId: string) {
@@ -289,6 +304,12 @@ export function ParticipantPicker({
             if (creatingForName && creatingForName !== e.target.value.trim()) {
               setCreatingForName(null);
             }
+          }}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+            // Don't submit the surrounding form.
+            e.preventDefault();
+            handleSearchEnter();
           }}
           placeholder={placeholder}
           className="pr-9"

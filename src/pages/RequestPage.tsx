@@ -65,6 +65,18 @@ export function RequestPage() {
     setSearch("");
   }
 
+  /** Enter: pick the first match, or add the text as a temporary participant. */
+  function handleSearchEnter() {
+    if (!trimmedSearch) return;
+    const first = filtered[0];
+    if (first) {
+      setSelectedIds((prev) => (prev.includes(first.id) ? prev : [...prev, first.id]));
+    } else if (!extraNames.includes(trimmedSearch)) {
+      setExtraNames((prev) => [...prev, trimmedSearch]);
+    }
+    setSearch("");
+  }
+
   function removeTemp(name: string) {
     setExtraNames((prev) => prev.filter((n) => n !== name));
   }
@@ -194,10 +206,10 @@ export function RequestPage() {
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      // Enter adds the typed name as a temporary participant instead of submitting.
+                    if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                      // Don't submit the form.
                       e.preventDefault();
-                      addTemp();
+                      handleSearchEnter();
                     }
                   }}
                   placeholder="חיפוש לפי שם, תפקיד..."
