@@ -5,7 +5,7 @@ import { Avatar } from "./ui/Avatar";
 import { Badge } from "./ui/Badge";
 import { StatusBadge } from "./StatusBadge";
 import { cn } from "@/lib/utils";
-import type { Discussion, Participant } from "@/types";
+import type { DateWindow, Discussion, Participant } from "@/types";
 import { HOME_UNIT, RECURRENCE_LABEL, T, WINDOW_LABEL } from "@/lib/he";
 
 interface Props {
@@ -25,6 +25,16 @@ function externalUnits(participants: Participant[]): string[] {
   return Array.from(seen);
 }
 
+/** The window the discussion was first set to, from its earliest time change. */
+function originalWindow(d: Discussion): DateWindow | undefined {
+  let first: { at: string; from?: unknown } | undefined;
+  for (const e of d.history ?? []) {
+    if (e.kind !== "window_changed" || !e.meta?.from) continue;
+    if (!first || e.at < first.at) first = { at: e.at, from: e.meta.from };
+  }
+  return first?.from as DateWindow | undefined;
+}
+
 export function DiscussionCard({ discussion: d, lookupParticipant, onOpen, compact, isNew, hideWindow }: Props) {
   const thisWeek = d.dateWindow === "this_week";
   const { hasUnseenParticipantsChange } = useParticipantChangeAlerts();
@@ -37,6 +47,8 @@ export function DiscussionCard({ discussion: d, lookupParticipant, onOpen, compa
     .filter((p): p is Participant => !!p);
 
   const ext = externalUnits(participants);
+  const origWindow = originalWindow(d);
+  const windowMoved = !!origWindow && origWindow !== d.dateWindow && !!WINDOW_LABEL[origWindow];
 
   return (
     <Card
@@ -103,7 +115,12 @@ export function DiscussionCard({ discussion: d, lookupParticipant, onOpen, compa
           )}
         >
           <CalendarRange size={14} />
-          <span>{WINDOW_LABEL[d.dateWindow]}</span>
+          <span>
+            {WINDOW_LABEL[d.dateWindow]}
+            {windowMoved && (
+              <span className="font-normal text-muted-foreground"> (במקור: {WINDOW_LABEL[origWindow]})</span>
+            )}
+          </span>
         </div>
       )}
 
