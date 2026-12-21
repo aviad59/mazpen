@@ -152,6 +152,9 @@ create table if not exists public.discussion_requests (
 alter table public.discussion_requests add column if not exists duration_minutes integer;
 -- Migration: set by the notify-new-request function so each request pushes once
 alter table public.discussion_requests add column if not exists notified_at timestamptz;
+-- Migration: per-request רשות / לא מעכב marks, carried over on approval
+alter table public.discussion_requests add column if not exists optional_participant_ids text[];
+alter table public.discussion_requests add column if not exists non_blocking_participant_ids text[];
 
 alter table public.discussion_requests enable row level security;
 

@@ -91,6 +91,12 @@ export function ApprovalSheet({ open, onClose, request, participants, lookupPart
                 <span key={p.id} className="flex items-center gap-1 text-xs bg-muted rounded-full px-2 py-1">
                   <Avatar name={p.name} size="xs" />
                   {p.name}
+                  {request.optionalParticipantIds?.includes(p.id) && (
+                    <span className="text-[10px] font-semibold text-muted-foreground">· רשות</span>
+                  )}
+                  {request.nonBlockingParticipantIds?.includes(p.id) && (
+                    <span className="text-[10px] font-semibold text-emerald-600">· לא מעכב</span>
+                  )}
                 </span>
               ))}
             </div>

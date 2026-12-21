@@ -121,6 +121,10 @@ export interface DiscussionRequest {
   requesterName: string;
   notes?: string;
   participantIds: string[];
+  /** IDs of suggested participants who are optional (רשות). */
+  optionalParticipantIds?: string[];
+  /** Internal: IDs whose absence does NOT require rescheduling (לא מעכב). */
+  nonBlockingParticipantIds?: string[];
   durationMinutes?: number;
   status: RequestStatus;
   createdAt: string;

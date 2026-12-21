@@ -7,6 +7,8 @@ interface RequestRow {
   requester_name: string;
   notes: string | null;
   participant_ids: string[];
+  optional_participant_ids?: string[] | null;
+  non_blocking_participant_ids?: string[] | null;
   duration_minutes: number | null;
   status: RequestStatus;
   created_at: string;
@@ -20,6 +22,8 @@ function fromRow(r: RequestRow): DiscussionRequest {
     requesterName: r.requester_name,
     notes: r.notes ?? undefined,
     participantIds: r.participant_ids ?? [],
+    optionalParticipantIds: r.optional_participant_ids ?? undefined,
+    nonBlockingParticipantIds: r.non_blocking_participant_ids ?? undefined,
     durationMinutes: r.duration_minutes ?? undefined,
     status: r.status,
     createdAt: r.created_at,
@@ -28,7 +32,7 @@ function fromRow(r: RequestRow): DiscussionRequest {
 }
 
 function toRow(r: DiscussionRequest): RequestRow {
-  return {
+  const row: RequestRow = {
     id: r.id,
     title: r.title,
     requester_name: r.requesterName,
@@ -39,6 +43,11 @@ function toRow(r: DiscussionRequest): RequestRow {
     created_at: r.createdAt,
     updated_at: r.updatedAt,
   };
+  // Sent only when set, so the public form keeps working on a database that
+  // doesn't have these columns yet.
+  if (r.optionalParticipantIds !== undefined) row.optional_participant_ids = r.optionalParticipantIds;
+  if (r.nonBlockingParticipantIds !== undefined) row.non_blocking_participant_ids = r.nonBlockingParticipantIds;
+  return row;
 }
 
 export async function listRequests(): Promise<DiscussionRequest[]> {
