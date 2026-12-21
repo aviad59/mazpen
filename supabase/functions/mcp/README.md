@@ -26,9 +26,9 @@ Optional: `APP_URL` (e.g. `https://mazpen.example`) adds a share `url` to every 
 
 | Tool | Type | Description |
 |------|------|-------------|
-| `list_discussions` | read | Discussions — active (new / coordinated) by default; filter by status, window, participant, text, important |
+| `list_discussions` | read | Discussions — active (new / coordinated) by default; filter by status (or `all`), window, participants (any/all), excluded participants, leader, groups, temporary participants, text, flags, recurrence, duration range, creation date, limit |
 | `get_discussion` | read | One discussion in any status, with summary, latest history and completed cycles |
-| `create_discussion` | write | New discussion with participants, groups, optional / temporary participants, leader and flags |
+| `create_discussion` | write | New discussion with participants, groups, optional / temporary participants, leader, flags and a required duration |
 | `update_discussion` | write | Change any field; add / remove participants; status moves (recurring discussions open a new cycle) |
 | `add_note` | write | Append a line to the notes |
 | `delete_discussion` | delete | Permanently delete a discussion |

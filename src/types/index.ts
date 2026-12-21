@@ -125,6 +125,8 @@ export interface DiscussionRequest {
   optionalParticipantIds?: string[];
   /** Internal: IDs whose absence does NOT require rescheduling (לא מעכב). */
   nonBlockingParticipantIds?: string[];
+  /** Temporary (ad-hoc) participant names who aren't in the system. */
+  extraParticipants?: string[];
   durationMinutes?: number;
   status: RequestStatus;
   createdAt: string;

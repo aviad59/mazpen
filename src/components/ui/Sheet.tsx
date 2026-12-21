@@ -11,6 +11,8 @@ interface SheetProps {
   size?: "mobile" | "full";
   /** Optional sticky footer node (e.g. action buttons). */
   footer?: React.ReactNode;
+  /** Desktop only: let the user drag the modal around by its header. */
+  draggable?: boolean;
 }
 
 /**
@@ -25,7 +27,53 @@ export function Sheet({
   title,
   size = "mobile",
   footer,
+  draggable = false,
 }: SheetProps) {
+  const panelRef = React.useRef<HTMLDivElement>(null);
+  const [offset, setOffset] = React.useState({ x: 0, y: 0 });
+  const dragRef = React.useRef<{ startX: number; startY: number; baseX: number; baseY: number; rect: DOMRect } | null>(null);
+
+  // Each time the sheet opens it starts back in its default position.
+  React.useEffect(() => {
+    if (open) setOffset({ x: 0, y: 0 });
+  }, [open]);
+
+  const canDrag = () =>
+    draggable && typeof window !== "undefined" && window.matchMedia("(min-width: 768px)").matches;
+
+  function onHeaderPointerDown(e: React.PointerEvent<HTMLDivElement>) {
+    if (!canDrag() || e.button !== 0 || !panelRef.current) return;
+    // Don't hijack clicks on buttons/inputs inside the header (e.g. close).
+    if ((e.target as HTMLElement).closest("button, a, input, textarea, select")) return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragRef.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      baseX: offset.x,
+      baseY: offset.y,
+      rect: panelRef.current.getBoundingClientRect(),
+    };
+  }
+
+  function onHeaderPointerMove(e: React.PointerEvent<HTMLDivElement>) {
+    const d = dragRef.current;
+    if (!d) return;
+    let dx = e.clientX - d.startX;
+    let dy = e.clientY - d.startY;
+    // Keep at least part of the header reachable so the modal can't be lost off-screen.
+    const keep = 80;
+    dx = Math.min(Math.max(dx, keep - d.rect.right), window.innerWidth - keep - d.rect.left);
+    dy = Math.min(Math.max(dy, -d.rect.top), window.innerHeight - 56 - d.rect.top);
+    setOffset({ x: d.baseX + dx, y: d.baseY + dy });
+  }
+
+  function onHeaderPointerUp(e: React.PointerEvent<HTMLDivElement>) {
+    if (!dragRef.current) return;
+    dragRef.current = null;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+  }
+
   React.useEffect(() => {
     if (!open) return;
     const handler = (e: KeyboardEvent) => {
@@ -49,6 +97,8 @@ export function Sheet({
         aria-hidden
       />
       <div
+        ref={panelRef}
+        style={offset.x || offset.y ? { translate: `${offset.x}px ${offset.y}px` } : undefined}
         className={cn(
           "relative mt-auto w-full bg-background animate-slide-up flex flex-col",
           "border-t border-border shadow-2xl rounded-t-3xl",
@@ -63,7 +113,17 @@ export function Sheet({
           <div className="h-1.5 w-12 rounded-full bg-muted-foreground/30" />
         </div>
 
-        <div className="flex items-center justify-between px-5 pt-1 pb-3 shrink-0 border-b border-border/60">
+        <div
+          className={cn(
+            "flex items-center justify-between px-5 pt-1 pb-3 shrink-0 border-b border-border/60",
+            draggable && "md:cursor-move md:select-none md:touch-none"
+          )}
+          onPointerDown={onHeaderPointerDown}
+          onPointerMove={onHeaderPointerMove}
+          onPointerUp={onHeaderPointerUp}
+          onPointerCancel={onHeaderPointerUp}
+          onDoubleClick={() => canDrag() && setOffset({ x: 0, y: 0 })}
+        >
           <h2 className="text-base font-semibold text-balance min-w-0 truncate pr-2">
             {title}
           </h2>

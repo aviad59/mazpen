@@ -97,9 +97,9 @@ export function QuickAddSheet({ open, onClose, onCreated, template }: Props) {
     !hasParticipants ||
     (!!effectiveLeaderId &&
       (participantIds.includes(effectiveLeaderId) || extraParticipants.includes(effectiveLeaderId)));
-  const canSubmit = !!name.trim() && (isPE || hasLeader) && !submitting;
-
   const parsedDuration = durationMinutes.trim() ? parseInt(durationMinutes, 10) : undefined;
+  const hasDuration = parsedDuration !== undefined && !isNaN(parsedDuration) && parsedDuration > 0;
+  const canSubmit = !!name.trim() && (isPE || hasLeader) && hasDuration && !submitting;
 
   async function handleSubmit(e?: React.FormEvent) {
     e?.preventDefault();
@@ -125,7 +125,7 @@ export function QuickAddSheet({ open, onClose, onCreated, template }: Props) {
         requiresSummary: effectiveRequiresSummary,
         requiresSubstrate: effectiveRequiresSubstrate,
         recurrence,
-        durationMinutes: parsedDuration && !isNaN(parsedDuration) ? parsedDuration : undefined,
+        durationMinutes: parsedDuration,
         notes: notes.trim() || undefined,
         drivingTimePreference,
         largeEvent,
@@ -226,7 +226,7 @@ export function QuickAddSheet({ open, onClose, onCreated, template }: Props) {
         )}
 
         <div>
-          <Label>משך הדיון (דקות)</Label>
+          <Label>משך הדיון (דקות) *</Label>
           <Input
             type="number"
             min={1}

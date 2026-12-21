@@ -54,7 +54,7 @@ export async function rejectRequest(id: string): Promise<void> {
   setState({ requests: state.requests.map((x) => (x.id === id ? updated : x)) });
 }
 
-export async function updateRequest(id: string, patch: Partial<Pick<DiscussionRequest, "title" | "notes" | "participantIds" | "optionalParticipantIds" | "nonBlockingParticipantIds" | "requesterName" | "durationMinutes">>): Promise<void> {
+export async function updateRequest(id: string, patch: Partial<Pick<DiscussionRequest, "title" | "notes" | "participantIds" | "optionalParticipantIds" | "nonBlockingParticipantIds" | "extraParticipants" | "requesterName" | "durationMinutes">>): Promise<void> {
   const r = state.requests.find((x) => x.id === id);
   if (!r) return;
   const updated: DiscussionRequest = { ...r, ...patch, updatedAt: new Date().toISOString() };
@@ -67,6 +67,12 @@ export async function removeRequest(id: string): Promise<void> {
   setState({ requests: state.requests.filter((x) => x.id !== id) });
 }
 
+/** Trimmed, de-duplicated names; undefined when there are none. */
+function cleanNames(names: string[] | undefined): string[] | undefined {
+  const out = [...new Set((names ?? []).map((n) => n.trim()).filter(Boolean))];
+  return out.length ? out : undefined;
+}
+
 export async function submitDiscussionRequest(input: {
   title: string;
   requesterName: string;
@@ -74,6 +80,7 @@ export async function submitDiscussionRequest(input: {
   participantIds: string[];
   optionalParticipantIds?: string[];
   nonBlockingParticipantIds?: string[];
+  extraParticipants?: string[];
   durationMinutes?: number;
 }): Promise<void> {
   const now = new Date().toISOString();
@@ -85,6 +92,7 @@ export async function submitDiscussionRequest(input: {
     participantIds: input.participantIds,
     optionalParticipantIds: input.optionalParticipantIds?.length ? input.optionalParticipantIds : undefined,
     nonBlockingParticipantIds: input.nonBlockingParticipantIds?.length ? input.nonBlockingParticipantIds : undefined,
+    extraParticipants: cleanNames(input.extraParticipants),
     durationMinutes: input.durationMinutes,
     status: "pending",
     createdAt: now,

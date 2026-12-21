@@ -32,7 +32,7 @@ function StatusBadgeInbox({ status }: { status: DiscussionRequest["status"] }) {
   return <Badge tone="warning">ממתין</Badge>;
 }
 
-type RequestPatch = Partial<Pick<DiscussionRequest, "title" | "requesterName" | "notes" | "participantIds" | "optionalParticipantIds" | "nonBlockingParticipantIds" | "durationMinutes">>;
+type RequestPatch = Partial<Pick<DiscussionRequest, "title" | "requesterName" | "notes" | "participantIds" | "optionalParticipantIds" | "nonBlockingParticipantIds" | "extraParticipants" | "durationMinutes">>;
 
 /** Parses the duration field; undefined unless it's a whole number of minutes in 1–480. */
 function parseDuration(raw: string): number | undefined {
@@ -59,6 +59,7 @@ function EditSheet({ open, onClose, request, participants, onCreate, onSave }: E
   const [selectedIds, setSelectedIds] = React.useState<string[]>([]);
   const [optionalIds, setOptionalIds] = React.useState<string[]>([]);
   const [nonBlockingIds, setNonBlockingIds] = React.useState<string[]>([]);
+  const [extraNames, setExtraNames] = React.useState<string[]>([]);
   const [saving, setSaving] = React.useState(false);
 
   React.useEffect(() => {
@@ -70,6 +71,7 @@ function EditSheet({ open, onClose, request, participants, onCreate, onSave }: E
     setSelectedIds(request.participantIds);
     setOptionalIds(request.optionalParticipantIds ?? []);
     setNonBlockingIds(request.nonBlockingParticipantIds ?? []);
+    setExtraNames(request.extraParticipants ?? []);
   }, [open, request]);
 
   const parsedDuration = parseDuration(durationMinutes);
@@ -88,6 +90,8 @@ function EditSheet({ open, onClose, request, participants, onCreate, onSave }: E
         optionalParticipantIds: optionalIds.filter((id) => selectedIds.includes(id)),
         nonBlockingParticipantIds: nonBlockingIds.filter((id) => selectedIds.includes(id)),
         durationMinutes: parsedDuration,
+        // Leave the field out when there were and are none (see requestsDb.toRow).
+        extraParticipants: extraNames.length || request.extraParticipants?.length ? extraNames : undefined,
       });
       onClose();
     } finally {
@@ -147,6 +151,8 @@ function EditSheet({ open, onClose, request, participants, onCreate, onSave }: E
             onOptionalChange={setOptionalIds}
             nonBlockingIds={nonBlockingIds}
             onNonBlockingChange={setNonBlockingIds}
+            extraValue={extraNames}
+            onExtraChange={setExtraNames}
           />
         </div>
       </div>
@@ -171,6 +177,7 @@ function AddRequestSheet({ open, onClose, participants, onCreate }: AddRequestSh
   const [selectedIds, setSelectedIds] = React.useState<string[]>([]);
   const [optionalIds, setOptionalIds] = React.useState<string[]>([]);
   const [nonBlockingIds, setNonBlockingIds] = React.useState<string[]>([]);
+  const [extraNames, setExtraNames] = React.useState<string[]>([]);
   const [saving, setSaving] = React.useState(false);
 
   React.useEffect(() => {
@@ -182,6 +189,7 @@ function AddRequestSheet({ open, onClose, participants, onCreate }: AddRequestSh
     setSelectedIds([]);
     setOptionalIds([]);
     setNonBlockingIds([]);
+    setExtraNames([]);
   }, [open]);
 
   const parsedDuration = parseDuration(durationMinutes);
@@ -199,6 +207,7 @@ function AddRequestSheet({ open, onClose, participants, onCreate }: AddRequestSh
         optionalParticipantIds: optionalIds.filter((id) => selectedIds.includes(id)),
         nonBlockingParticipantIds: nonBlockingIds.filter((id) => selectedIds.includes(id)),
         durationMinutes: parsedDuration,
+        extraParticipants: extraNames,
       });
       onClose();
     } finally {
@@ -256,6 +265,8 @@ function AddRequestSheet({ open, onClose, participants, onCreate }: AddRequestSh
             onOptionalChange={setOptionalIds}
             nonBlockingIds={nonBlockingIds}
             onNonBlockingChange={setNonBlockingIds}
+            extraValue={extraNames}
+            onExtraChange={setExtraNames}
           />
         </div>
       </div>
@@ -317,7 +328,7 @@ function RequestCard({ req, lookupParticipant, onApprove, onEdit, onReject, onDe
         <p className="text-sm text-muted-foreground whitespace-pre-wrap">{req.notes}</p>
       )}
 
-      {resolvedParticipants.length > 0 && (
+      {(resolvedParticipants.length > 0 || !!req.extraParticipants?.length) && (
         <div className="flex flex-wrap gap-1.5">
           {resolvedParticipants.map((p) => (
             <span key={p.id} className="flex items-center gap-1 text-xs bg-muted rounded-full px-2 py-1">
@@ -329,6 +340,13 @@ function RequestCard({ req, lookupParticipant, onApprove, onEdit, onReject, onDe
               {req.nonBlockingParticipantIds?.includes(p.id) && (
                 <span className="text-[10px] font-semibold text-emerald-600">· לא מעכב</span>
               )}
+            </span>
+          ))}
+          {req.extraParticipants?.map((name) => (
+            <span key={`extra-${name}`} className="flex items-center gap-1 text-xs bg-muted rounded-full px-2 py-1">
+              <Avatar name={name} size="xs" />
+              {name}
+              <span className="text-[10px] opacity-60">זמני</span>
             </span>
           ))}
         </div>
@@ -393,16 +411,17 @@ export function InboxView({ addOpen = false, onAddClose }: InboxViewProps) {
     });
   }
 
-  async function handleApprove(req: DiscussionRequest, leaderId?: string, dateWindow?: DateWindow) {
+  async function handleApprove(req: DiscussionRequest, leaderId: string | undefined, dateWindow: DateWindow, durationMinutes: number) {
     await createDiscussion({
       name: req.title,
       participantIds: req.participantIds,
       optionalParticipantIds: req.optionalParticipantIds?.length ? req.optionalParticipantIds : undefined,
       nonBlockingParticipantIds: req.nonBlockingParticipantIds?.length ? req.nonBlockingParticipantIds : undefined,
+      extraParticipants: req.extraParticipants?.length ? req.extraParticipants : undefined,
       leaderId,
       notes: req.notes,
-      durationMinutes: req.durationMinutes,
-      dateWindow: dateWindow ?? "this_week",
+      durationMinutes,
+      dateWindow,
       fromRequest: {
         requesterName: req.requesterName,
         // Still pending, so updatedAt only moves when someone edited the request.

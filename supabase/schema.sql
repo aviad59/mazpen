@@ -155,6 +155,8 @@ alter table public.discussion_requests add column if not exists notified_at time
 -- Migration: per-request רשות / לא מעכב marks, carried over on approval
 alter table public.discussion_requests add column if not exists optional_participant_ids text[];
 alter table public.discussion_requests add column if not exists non_blocking_participant_ids text[];
+-- Migration: temporary (ad-hoc) participant names suggested by the requester
+alter table public.discussion_requests add column if not exists extra_participants text[] not null default array[]::text[];
 
 alter table public.discussion_requests enable row level security;
 

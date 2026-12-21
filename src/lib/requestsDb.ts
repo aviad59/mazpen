@@ -9,6 +9,8 @@ interface RequestRow {
   participant_ids: string[];
   optional_participant_ids?: string[] | null;
   non_blocking_participant_ids?: string[] | null;
+  /** Missing on databases that haven't run the migration yet. */
+  extra_participants?: string[] | null;
   duration_minutes: number | null;
   status: RequestStatus;
   created_at: string;
@@ -24,6 +26,7 @@ function fromRow(r: RequestRow): DiscussionRequest {
     participantIds: r.participant_ids ?? [],
     optionalParticipantIds: r.optional_participant_ids ?? undefined,
     nonBlockingParticipantIds: r.non_blocking_participant_ids ?? undefined,
+    extraParticipants: r.extra_participants?.length ? r.extra_participants : undefined,
     durationMinutes: r.duration_minutes ?? undefined,
     status: r.status,
     createdAt: r.created_at,
@@ -47,6 +50,9 @@ function toRow(r: DiscussionRequest): RequestRow {
   // doesn't have these columns yet.
   if (r.optionalParticipantIds !== undefined) row.optional_participant_ids = r.optionalParticipantIds;
   if (r.nonBlockingParticipantIds !== undefined) row.non_blocking_participant_ids = r.nonBlockingParticipantIds;
+  // Only send the column when it's set (an empty array clears it), so requests
+  // without temporary participants keep working before the migration is run.
+  if (r.extraParticipants !== undefined) row.extra_participants = r.extraParticipants;
   return row;
 }
 
