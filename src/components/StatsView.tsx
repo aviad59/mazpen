@@ -1,5 +1,5 @@
 import * as React from "react";
-import { BarChart3, ChevronDown } from "lucide-react";
+import { BarChart3, ChevronDown, HelpCircle } from "lucide-react";
 import { Chip } from "./ui/Chip";
 import { EmptyState } from "./ui/EmptyState";
 import { DiscussionCard } from "./DiscussionCard";
@@ -10,9 +10,11 @@ import { byCreatedDesc, cn } from "@/lib/utils";
 import type { Discussion, DiscussionStatus } from "@/types";
 
 type Scope = "all" | "active" | "done" | "cancelled";
+type Metric = "count" | "time";
 
 const ACTIVE: DiscussionStatus[] = ["new", "coordinated", "waiting_summary", "waiting_approval"];
 const DONE: DiscussionStatus[] = ["occurred", "distributed"];
+const HAPPENED: DiscussionStatus[] = ["occurred", "distributed", "waiting_summary", "waiting_approval"];
 
 const SCOPES: { key: Scope; label: string }[] = [
   { key: "all", label: "הכל" },
@@ -20,6 +22,18 @@ const SCOPES: { key: Scope; label: string }[] = [
   { key: "done", label: "הסתיימו" },
   { key: "cancelled", label: "בוטלו" },
 ];
+
+const METRICS: { key: Metric; label: string }[] = [
+  { key: "count", label: "לפי מספר דיונים" },
+  { key: "time", label: "לפי זמן" },
+];
+
+/** Validated categorical palette (CVD-checked), fixed order. Light / dark steps. */
+const SERIES_LIGHT = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2"];
+const SERIES_DARK = ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef"];
+const REST_LIGHT = "#a3a3a3";
+const REST_DARK = "#6b6b6b";
+const REST_KEY = "__rest";
 
 function inScope(d: Discussion, scope: Scope): boolean {
   switch (scope) {
@@ -36,15 +50,38 @@ function inScope(d: Discussion, scope: Scope): boolean {
 
 /** Times the discussion took place: closed cycles of a recurring discussion + the current one if it happened. */
 function occurrences(d: Discussion): number {
-  const past = d.cycles?.length ?? 0;
-  return past + (DONE.includes(d.status) || d.status === "waiting_summary" || d.status === "waiting_approval" ? 1 : 0);
+  return (d.cycles?.length ?? 0) + (HAPPENED.includes(d.status) ? 1 : 0);
+}
+
+/** Minutes the discussion takes up: its duration × times it happened (at least once — planned time counts too). */
+function minutesOf(d: Discussion): number {
+  return (d.durationMinutes ?? 0) * Math.max(1, occurrences(d));
+}
+
+export function formatMinutes(m: number): string {
+  if (m < 60) return `${m} ד׳`;
+  const h = m / 60;
+  return `${Number.isInteger(h) ? h : h.toFixed(1)} ש׳`;
+}
+
+function useIsDark(): boolean {
+  const get = () => typeof document !== "undefined" && document.documentElement.classList.contains("dark");
+  const [dark, setDark] = React.useState(get);
+  React.useEffect(() => {
+    const obs = new MutationObserver(() => setDark(get()));
+    obs.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    return () => obs.disconnect();
+  }, []);
+  return dark;
 }
 
 interface TopicRow {
   key: string;
   label: string;
-  color: string;
   items: Discussion[];
+  minutes: number;
+  noDuration: number;
+  guessed: number;
   active: number;
   done: number;
   occurrences: number;
@@ -57,9 +94,37 @@ interface Props {
 export function StatsView({ onOpenDiscussion }: Props) {
   const { discussions, lookupParticipant } = useStore();
   const [scope, setScope] = React.useState<Scope>("all");
+  const [metric, setMetric] = React.useState<Metric>("count");
   const [openKey, setOpenKey] = React.useState<string | null>(null);
+  const [hoverKey, setHoverKey] = React.useState<string | null>(null);
+  const dark = useIsDark();
+
+  // Colour follows the topic, not its rank in the current view: slots are given once, to the
+  // 7 biggest topics across all non-cancelled discussions, so filters never repaint a topic.
+  const colorOf = React.useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const d of discussions) {
+      if (d.status === "cancelled") continue;
+      const k = classifyTopic(d).key;
+      counts.set(k, (counts.get(k) ?? 0) + 1);
+    }
+    const ranked = [...counts.entries()]
+      .filter(([k]) => k !== "other")
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, SERIES_LIGHT.length)
+      .map(([k]) => k);
+    const series = dark ? SERIES_DARK : SERIES_LIGHT;
+    const rest = dark ? REST_DARK : REST_LIGHT;
+    const map = new Map(ranked.map((k, i) => [k, series[i]]));
+    return (key: string) => map.get(key) ?? rest;
+  }, [discussions, dark]);
 
   const scoped = React.useMemo(() => discussions.filter((d) => inScope(d, scope)), [discussions, scope]);
+
+  const valueOf = React.useCallback(
+    (r: TopicRow) => (metric === "count" ? r.items.length : r.minutes),
+    [metric]
+  );
 
   const rows = React.useMemo(() => {
     const map = new Map<string, TopicRow>();
@@ -67,10 +132,13 @@ export function StatsView({ onOpenDiscussion }: Props) {
       const t = classifyTopic(d);
       let row = map.get(t.key);
       if (!row) {
-        row = { ...t, items: [], active: 0, done: 0, occurrences: 0 };
+        row = { key: t.key, label: t.label, items: [], minutes: 0, noDuration: 0, guessed: 0, active: 0, done: 0, occurrences: 0 };
         map.set(t.key, row);
       }
       row.items.push(d);
+      row.minutes += minutesOf(d);
+      if (!d.durationMinutes) row.noDuration++;
+      if (t.confidence === "guess") row.guessed++;
       if (ACTIVE.includes(d.status)) row.active++;
       if (DONE.includes(d.status)) row.done++;
       row.occurrences += occurrences(d);
@@ -81,26 +149,66 @@ export function StatsView({ onOpenDiscussion }: Props) {
     return list.sort((a, b) => {
       if (a.key === "other") return 1;
       if (b.key === "other") return -1;
-      return b.items.length - a.items.length;
+      return valueOf(b) - valueOf(a);
     });
-  }, [scoped]);
+  }, [scoped, valueOf]);
 
-  const total = scoped.length;
-  const max = Math.max(1, ...rows.map((r) => r.items.length));
+  const total = rows.reduce((s, r) => s + valueOf(r), 0);
+  const max = Math.max(1, ...rows.map(valueOf));
+  const noDurationTotal = rows.reduce((s, r) => s + r.noDuration, 0);
+  const fmt = (v: number) => (metric === "count" ? String(v) : formatMinutes(v));
+
+  // Pie slices: topics that own a colour slot, everything else folded into one "שאר הנושאים" slice.
+  const slices = React.useMemo(() => {
+    const rest = dark ? REST_DARK : REST_LIGHT;
+    const out: { key: string; label: string; value: number; color: string }[] = [];
+    let restValue = 0;
+    for (const r of rows) {
+      const v = valueOf(r);
+      if (v <= 0) continue;
+      const c = colorOf(r.key);
+      if (c === rest) restValue += v;
+      else out.push({ key: r.key, label: r.label, value: v, color: c });
+    }
+    out.sort((a, b) => b.value - a.value);
+    if (restValue > 0) out.push({ key: REST_KEY, label: "שאר הנושאים", value: restValue, color: rest });
+    return out;
+  }, [rows, valueOf, colorOf, dark]);
+
+  // Discussions whose topic is a guess or wasn't recognised at all — shown so they can be checked.
+  const uncertain = React.useMemo(
+    () =>
+      scoped
+        .map((d) => ({ d, t: classifyTopic(d) }))
+        .filter((x) => x.t.confidence !== "sure")
+        .sort((a, b) =>
+          a.t.confidence === b.t.confidence ? a.t.label.localeCompare(b.t.label, "he") : a.t.confidence === "none" ? -1 : 1
+        ),
+    [scoped]
+  );
+  const [uncertainOpen, setUncertainOpen] = React.useState(false);
+
   const notCancelled = discussions.filter((d) => d.status !== "cancelled");
   const activeCount = notCancelled.filter((d) => ACTIVE.includes(d.status)).length;
-  const doneCount = notCancelled.filter((d) => DONE.includes(d.status)).length;
+  const totalMinutes = notCancelled.reduce((s, d) => s + minutesOf(d), 0);
 
   return (
     <div className="px-3 pb-24 lg:h-full lg:overflow-y-auto lg:max-w-3xl lg:mx-auto">
-      <SectionHeader title="סטטיסטיקה" hint="כמה דיונים יש מכל נושא" />
+      <SectionHeader title="סטטיסטיקה" hint="כמה דיונים — וכמה זמן — יש מכל נושא" />
 
       <div className="grid grid-cols-3 gap-2 mb-3">
-        <Tile label="סה״כ דיונים" value={notCancelled.length} />
-        <Tile label="פעילים" value={activeCount} />
-        <Tile label="הסתיימו" value={doneCount} />
+        <Tile label="סה״כ דיונים" value={String(notCancelled.length)} />
+        <Tile label="פעילים" value={String(activeCount)} />
+        <Tile label="סה״כ זמן" value={formatMinutes(totalMinutes)} />
       </div>
 
+      <div className="flex flex-wrap gap-1.5 mb-2">
+        {METRICS.map((m) => (
+          <Chip key={m.key} size="sm" active={metric === m.key} onClick={() => setMetric(m.key)}>
+            {m.label}
+          </Chip>
+        ))}
+      </div>
       <div className="flex flex-wrap gap-1.5 mb-3">
         {SCOPES.map((s) => (
           <Chip key={s.key} size="sm" active={scope === s.key} onClick={() => setScope(s.key)}>
@@ -110,74 +218,268 @@ export function StatsView({ onOpenDiscussion }: Props) {
       </div>
 
       {total === 0 ? (
-        <EmptyState icon={<BarChart3 size={36} />} title="אין דיונים להצגה" hint="נסה לבחור סינון אחר" />
+        <EmptyState
+          icon={<BarChart3 size={36} />}
+          title={metric === "time" && scoped.length > 0 ? "לדיונים האלה לא הוגדר משך" : "אין דיונים להצגה"}
+          hint="נסה לבחור סינון אחר"
+        />
       ) : (
-        <div className="rounded-2xl border border-border bg-card divide-y divide-border">
-          {rows.map((r) => {
-            const open = openKey === r.key;
-            const pct = Math.round((r.items.length / total) * 100);
-            return (
-              <div key={r.key}>
-                <button
-                  type="button"
-                  onClick={() => setOpenKey(open ? null : r.key)}
-                  className="w-full text-start px-3 py-2.5 no-tap-highlight hover:bg-muted/50"
-                  aria-expanded={open}
-                >
-                  <div className="flex items-center gap-2">
-                    <span className={cn("h-2.5 w-2.5 rounded-full shrink-0", r.color)} />
-                    <span className="flex-1 min-w-0 truncate text-sm font-medium">{r.label}</span>
-                    <span className="text-sm font-bold tabular-nums">{r.items.length}</span>
-                    <span className="w-10 text-end text-xs text-muted-foreground tabular-nums">{pct}%</span>
-                    <ChevronDown
-                      size={14}
-                      className={cn("shrink-0 text-muted-foreground transition-transform", !open && "-rotate-90")}
-                    />
-                  </div>
-                  <div className="mt-1.5 h-2 rounded-full bg-muted overflow-hidden">
-                    <div
-                      className={cn("h-full rounded-full", r.color)}
-                      style={{ width: `${(r.items.length / max) * 100}%` }}
-                    />
-                  </div>
-                  {scope === "all" && (
-                    <p className="mt-1 text-[11px] text-muted-foreground">
-                      {r.active} פעילים · {r.done} הסתיימו
-                      {r.occurrences > r.done && ` · ${r.occurrences} מופעים (כולל חוזרים)`}
-                    </p>
-                  )}
-                </button>
-                {open && (
-                  <div className="px-2 pb-2 space-y-2">
-                    {r.items.map((d) => (
-                      <DiscussionCard
-                        key={d.id}
-                        discussion={d}
-                        lookupParticipant={lookupParticipant}
-                        onOpen={onOpenDiscussion}
-                        compact
+        <>
+          <div className="rounded-2xl border border-border bg-card p-3 mb-3">
+            <div className="flex flex-col sm:flex-row items-center gap-4">
+              <Donut
+                slices={slices}
+                total={total}
+                format={fmt}
+                hoverKey={hoverKey}
+                onHover={setHoverKey}
+                centerLabel={metric === "count" ? "דיונים" : "זמן"}
+              />
+              <ul className="w-full sm:flex-1 space-y-1">
+                {slices.map((s) => (
+                  <li
+                    key={s.key}
+                    onMouseEnter={() => setHoverKey(s.key)}
+                    onMouseLeave={() => setHoverKey(null)}
+                    className={cn(
+                      "flex items-center gap-2 rounded-lg px-2 py-1 text-sm",
+                      hoverKey === s.key && "bg-muted"
+                    )}
+                  >
+                    <span className="h-2.5 w-2.5 rounded-sm shrink-0" style={{ background: s.color }} />
+                    <span className="flex-1 min-w-0 truncate">{s.label}</span>
+                    <span className="font-semibold tabular-nums">{fmt(s.value)}</span>
+                    <span className="w-10 text-end text-xs text-muted-foreground tabular-nums">
+                      {Math.round((s.value / total) * 100)}%
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            {metric === "time" && (
+              <p className="mt-2 text-[11px] text-muted-foreground">
+                זמן = משך הדיון × מספר הפעמים שהתקיים (דיון שעוד לא התקיים נספר פעם אחת).
+                {noDurationTotal > 0 && ` ${noDurationTotal} דיונים ללא משך לא נספרו.`}
+              </p>
+            )}
+          </div>
+
+          <div className="rounded-2xl border border-border bg-card divide-y divide-border">
+            {rows.map((r) => {
+              const open = openKey === r.key;
+              const v = valueOf(r);
+              const pct = Math.round((v / total) * 100);
+              return (
+                <div key={r.key}>
+                  <button
+                    type="button"
+                    onClick={() => setOpenKey(open ? null : r.key)}
+                    className="w-full text-start px-3 py-2.5 no-tap-highlight hover:bg-muted/50"
+                    aria-expanded={open}
+                  >
+                    <div className="flex items-center gap-2">
+                      <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ background: colorOf(r.key) }} />
+                      <span className="flex-1 min-w-0 truncate text-sm font-medium">{r.label}</span>
+                      <span className="text-sm font-bold tabular-nums">{fmt(v)}</span>
+                      <span className="w-10 text-end text-xs text-muted-foreground tabular-nums">{pct}%</span>
+                      <ChevronDown
+                        size={14}
+                        className={cn("shrink-0 text-muted-foreground transition-transform", !open && "-rotate-90")}
                       />
-                    ))}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
+                    </div>
+                    <div className="mt-1.5 h-2 rounded-full bg-muted overflow-hidden">
+                      <div
+                        className="h-full rounded-full"
+                        style={{ width: `${(v / max) * 100}%`, background: colorOf(r.key) }}
+                      />
+                    </div>
+                    <p className="mt-1 text-[11px] text-muted-foreground">
+                      {r.guessed > 0 && (
+                        <span className="text-amber-600 dark:text-amber-400">{r.guessed} בניחוש · </span>
+                      )}
+                      {metric === "time"
+                        ? `${r.items.length} דיונים${r.noDuration ? ` · ${r.noDuration} ללא משך` : ""}`
+                        : scope === "all"
+                          ? `${r.active} פעילים · ${r.done} הסתיימו${
+                              r.occurrences > r.done ? ` · ${r.occurrences} מופעים (כולל חוזרים)` : ""
+                            }`
+                          : `סה״כ זמן ${formatMinutes(r.minutes)}`}
+                    </p>
+                  </button>
+                  {open && (
+                    <div className="px-2 pb-2 space-y-2">
+                      {r.items.map((d) => (
+                        <DiscussionCard
+                          key={d.id}
+                          discussion={d}
+                          lookupParticipant={lookupParticipant}
+                          onOpen={onOpenDiscussion}
+                          compact
+                        />
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          {uncertain.length > 0 && (
+            <div className="mt-3 rounded-2xl border border-amber-500/40 bg-card">
+              <button
+                type="button"
+                onClick={() => setUncertainOpen((o) => !o)}
+                className="w-full flex items-center gap-2 px-3 py-2.5 text-start no-tap-highlight"
+                aria-expanded={uncertainOpen}
+              >
+                <HelpCircle size={16} className="shrink-0 text-amber-600 dark:text-amber-400" />
+                <span className="flex-1 text-sm font-medium">
+                  לא בטוח בנושא
+                  <span className="ms-1.5 rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">
+                    {uncertain.length}
+                  </span>
+                </span>
+                <ChevronDown
+                  size={14}
+                  className={cn("shrink-0 text-muted-foreground transition-transform", !uncertainOpen && "-rotate-90")}
+                />
+              </button>
+              {uncertainOpen && (
+                <ul className="divide-y divide-border border-t border-border">
+                  {uncertain.map(({ d, t }) => (
+                    <li key={d.id}>
+                      <button
+                        type="button"
+                        onClick={() => onOpenDiscussion(d.id)}
+                        className="w-full flex items-center gap-2 px-3 py-2 text-start text-sm hover:bg-muted/50 no-tap-highlight"
+                      >
+                        <span className="flex-1 min-w-0 truncate">{d.name}</span>
+                        <span
+                          className={cn(
+                            "shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium",
+                            t.confidence === "none"
+                              ? "bg-muted text-muted-foreground"
+                              : "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                          )}
+                        >
+                          {t.confidence === "none" ? "לא זוהה" : `ניחוש: ${t.label}`}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+        </>
       )}
 
       <p className="mt-3 px-1 text-[11px] text-muted-foreground">
-        הנושא נקבע אוטומטית לפי שם הדיון. דיון שלא זוהה מופיע תחת „אחר".
+        הנושא נקבע אוטומטית לפי שם הדיון. דיונים שהנושא שלהם הוא ניחוש, או שלא זוהו (מופיעים תחת „אחר"), מרוכזים ב„לא בטוח בנושא".
       </p>
     </div>
   );
 }
 
-function Tile({ label, value }: { label: string; value: number }) {
+function Tile({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-2xl border border-border bg-card px-3 py-2.5 text-center">
       <div className="text-xl font-bold tabular-nums">{value}</div>
       <div className="text-[11px] text-muted-foreground">{label}</div>
     </div>
   );
+}
+
+function Donut({
+  slices,
+  total,
+  format,
+  hoverKey,
+  onHover,
+  centerLabel,
+}: {
+  slices: { key: string; label: string; value: number; color: string }[];
+  total: number;
+  format: (v: number) => string;
+  hoverKey: string | null;
+  onHover: (k: string | null) => void;
+  centerLabel: string;
+}) {
+  const size = 180;
+  const c = size / 2;
+  const rOuter = 86;
+  const rInner = 54;
+  const hovered = slices.find((s) => s.key === hoverKey) ?? null;
+
+  let angle = -Math.PI / 2; // start at 12 o'clock
+  const paths = slices.map((s) => {
+    const sweep = (s.value / total) * Math.PI * 2;
+    const a0 = angle;
+    const a1 = angle + sweep;
+    angle = a1;
+    return { ...s, d: arcPath(c, c, rOuter, rInner, a0, a1) };
+  });
+
+  return (
+    <div className="relative shrink-0" style={{ width: size, height: size }}>
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label="התפלגות לפי נושא">
+        {paths.map((p) => (
+          <path
+            key={p.key}
+            d={p.d}
+            fill={p.color}
+            fillRule="evenodd"
+            className="stroke-card transition-opacity cursor-pointer"
+            strokeWidth={2}
+            opacity={hoverKey && hoverKey !== p.key ? 0.35 : 1}
+            onMouseEnter={() => onHover(p.key)}
+            onMouseLeave={() => onHover(null)}
+            onClick={() => onHover(hoverKey === p.key ? null : p.key)}
+          >
+            <title>{`${p.label}: ${format(p.value)} (${Math.round((p.value / total) * 100)}%)`}</title>
+          </path>
+        ))}
+      </svg>
+      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center px-10">
+        {hovered ? (
+          <>
+            <span className="text-[11px] text-muted-foreground leading-tight line-clamp-2">{hovered.label}</span>
+            <span className="text-lg font-bold tabular-nums">{format(hovered.value)}</span>
+            <span className="text-[11px] text-muted-foreground tabular-nums">
+              {Math.round((hovered.value / total) * 100)}%
+            </span>
+          </>
+        ) : (
+          <>
+            <span className="text-lg font-bold tabular-nums">{format(total)}</span>
+            <span className="text-[11px] text-muted-foreground">{centerLabel}</span>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** SVG path for a donut segment between angles a0 → a1 (radians). Handles a full circle. */
+function arcPath(cx: number, cy: number, ro: number, ri: number, a0: number, a1: number): string {
+  if (a1 - a0 >= Math.PI * 2 - 1e-6) {
+    // Full ring: two half-arcs for each radius.
+    return [
+      `M ${cx + ro} ${cy}`,
+      `A ${ro} ${ro} 0 1 1 ${cx - ro} ${cy}`,
+      `A ${ro} ${ro} 0 1 1 ${cx + ro} ${cy}`,
+      `M ${cx + ri} ${cy}`,
+      `A ${ri} ${ri} 0 1 0 ${cx - ri} ${cy}`,
+      `A ${ri} ${ri} 0 1 0 ${cx + ri} ${cy}`,
+      "Z",
+    ].join(" ");
+  }
+  const large = a1 - a0 > Math.PI ? 1 : 0;
+  const p = (r: number, a: number) => `${cx + r * Math.cos(a)} ${cy + r * Math.sin(a)}`;
+  return [
+    `M ${p(ro, a0)}`,
+    `A ${ro} ${ro} 0 ${large} 1 ${p(ro, a1)}`,
+    `L ${p(ri, a1)}`,
+    `A ${ri} ${ri} 0 ${large} 0 ${p(ri, a0)}`,
+    "Z",
+  ].join(" ");
 }
