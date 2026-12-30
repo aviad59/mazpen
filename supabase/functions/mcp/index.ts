@@ -496,6 +496,7 @@ function discussionOut(d: AnyRow, pMap: Map<string, AnyRow>, full = false) {
     requiresSummary: d.requires_summary && !isPEDiscussion(d.name) && !d.large_event,
     requiresSubstrate: d.requires_substrate,
     requiresBashiReview: d.requires_bashi_review ?? false,
+    requiresOtherReview: d.requires_other_review ?? false,
     recurrence: d.recurrence,
     durationMinutes: d.duration_minutes ?? undefined,
     notes: d.notes ?? undefined,
@@ -544,6 +545,11 @@ function groupOut(g: AnyRow, pMap: Map<string, AnyRow>) {
 // ---------------------------------------------------------------------------
 // Discussion history — same wording as the app
 // ---------------------------------------------------------------------------
+
+const BASHI_NAME = "רותם בשי";
+function isBashiName(name: string | null | undefined): boolean {
+  return (name ?? "").trim() === BASHI_NAME;
+}
 
 function aiEvent(ctx: Ctx, kind: string, text: string, requestedBy: string | undefined, meta: AnyRow = {}): AnyRow {
   return {
@@ -615,6 +621,9 @@ function describeChanges(before: AnyRow, patch: AnyRow, pMap: Map<string, AnyRow
   }
   if ("requires_bashi_review" in patch && patch.requires_bashi_review !== (before.requires_bashi_review ?? false)) {
     changes.push(`"דורש מעבר של בשי" ${patch.requires_bashi_review ? "הופעל" : "בוטל"}`);
+  }
+  if ("requires_other_review" in patch && patch.requires_other_review !== (before.requires_other_review ?? false)) {
+    changes.push(`"דורש מעבר ע'" ${patch.requires_other_review ? "הופעל" : "בוטל"}`);
   }
   if ("notes" in patch && (patch.notes ?? "") !== (before.notes ?? "")) {
     changes.push("ההערות עודכנו");
@@ -776,6 +785,8 @@ async function insertDiscussion(ctx: Ctx, input: NewDiscussionInput, defaultWind
     requires_summary: isPEDiscussion(input.name) || input.largeEvent ? false : input.requiresSummary ?? true,
     requires_substrate: input.requiresSubstrate ?? true,
     requires_bashi_review: input.requiresBashiReview ?? false,
+    // Same as the app: whatever בשי creates is flagged "דורש מעבר ע'".
+    requires_other_review: isBashiName(input.requestedBy),
     recurrence: input.recurrence ?? "none",
     duration_minutes: durationMinutes,
     notes: input.notes || null,
@@ -914,7 +925,7 @@ const TOOLS: Tool[] = [
       let q = ctx.db
         .from("discussions")
         .select(
-          "id,name,status,date_window,scheduled_week,participant_ids,extra_participants,optional_participant_ids,leader_id,requires_summary,requires_substrate,requires_bashi_review,recurrence,duration_minutes,notes,important,driving_time_preference,large_event,created_at,updated_at"
+          "id,name,status,date_window,scheduled_week,participant_ids,extra_participants,optional_participant_ids,leader_id,requires_summary,requires_substrate,requires_bashi_review,requires_other_review,recurrence,duration_minutes,notes,important,driving_time_preference,large_event,created_at,updated_at"
         )
         .order("created_at", { ascending: false });
       if (!statuses.includes("all")) q = q.in("status", statuses);
@@ -1122,6 +1133,9 @@ const TOOLS: Tool[] = [
           )
         );
       }
+      // Same as the app: any change not made for בשי clears "דורש מעבר ע'".
+      const anyChange = Object.keys(patch).length > 0 || (a.status !== undefined && a.status !== cur.status);
+      if (cur.requires_other_review && anyChange && !isBashiName(a.requestedBy)) patch.requires_other_review = false;
       const edits = describeChanges(cur, patch, pMap);
       if (edits.length) events.push(aiEvent(ctx, "edited", edits.join("\n"), a.requestedBy));
       if ("summary" in patch && (patch.summary ?? "") !== (cur.summary ?? "")) {

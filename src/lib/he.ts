@@ -132,3 +132,8 @@ export const T = {
     inbox: "בקשות",
   },
 };
+
+/** The user whose new discussions are auto-flagged "דורש מעבר ע'". */
+export const BASHI_NAME = "רותם בשי";
+export const isBashiName = (name: string | null | undefined) => (name ?? "").trim() === BASHI_NAME;
+export const OTHER_REVIEW_LABEL = "דורש מעבר ע'";

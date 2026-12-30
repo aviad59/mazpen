@@ -28,8 +28,8 @@ import { ActivityTimeline } from "./ActivityTimeline";
 import { StatusBadge } from "./StatusBadge";
 import { DiscussionEditForm, type EditState } from "./DiscussionEditForm";
 import { useStore } from "@/store/useStore";
-import { HOME_UNIT, isPEDiscussion, RECURRENCE_LABEL, STATUS_LABEL, T, WINDOW_LABEL } from "@/lib/he";
-import { RefreshCw } from "lucide-react";
+import { HOME_UNIT, isPEDiscussion, OTHER_REVIEW_LABEL, RECURRENCE_LABEL, STATUS_LABEL, T, WINDOW_LABEL } from "@/lib/he";
+import { RefreshCw, X } from "lucide-react";
 import { describeChanges } from "@/lib/historyDiff";
 import { markParticipantsChangeSeen } from "@/lib/participantChangeAlerts";
 import { cn } from "@/lib/utils";
@@ -89,6 +89,7 @@ const EMPTY_EDIT: EditState = {
   drivingTimePreference: false,
   largeEvent: false,
   requiresBashiReview: false,
+  requiresOtherReview: false,
 };
 
 export function DiscussionDetail({ open, discussion, onClose, isBashiUser }: Props) {
@@ -127,6 +128,7 @@ export function DiscussionDetail({ open, discussion, onClose, isBashiUser }: Pro
       drivingTimePreference: discussion.drivingTimePreference ?? false,
       largeEvent: discussion.largeEvent ?? false,
       requiresBashiReview: discussion.requiresBashiReview ?? false,
+      requiresOtherReview: discussion.requiresOtherReview ?? false,
     });
     setEditing(true);
   }
@@ -172,6 +174,8 @@ export function DiscussionDetail({ open, discussion, onClose, isBashiUser }: Pro
       largeEvent: edit.largeEvent,
       // Bashi auto-clears the flag whenever they save any edit
       requiresBashiReview: isBashiUser ? false : edit.requiresBashiReview,
+      // Only בשי keeps (or sets) it; anyone else saving clears it.
+      requiresOtherReview: isBashiUser ? edit.requiresOtherReview : false,
     };
     if (edit.dateWindow !== d.dateWindow) {
       await setDateWindow(d.id, edit.dateWindow);
@@ -323,6 +327,15 @@ export function DiscussionDetail({ open, discussion, onClose, isBashiUser }: Pro
         <div className="flex flex-wrap items-center gap-2">
           <StatusBadge status={d.status} />
           {d.largeEvent && <Badge tone="accent">{T.largeEvent}</Badge>}
+          {d.requiresOtherReview && (
+            <button
+              type="button"
+              title="לחיצה מבטלת את הסימון"
+              onClick={() => updateDiscussion(d.id, { requiresOtherReview: false }, { kind: "edited", text: `"${OTHER_REVIEW_LABEL}" בוטל` })}
+            >
+              <Badge tone="warning" className="gap-1">{OTHER_REVIEW_LABEL}<X size={10} /></Badge>
+            </button>
+          )}
           {d.requiresSummary && <Badge tone="muted">דורש סיכום + הפצה</Badge>}
           {d.requiresSubstrate && <Badge tone="muted"><FileStack size={10} />דורש מצע</Badge>}
           {d.recurrence !== "none" && <Badge tone="accent">{RECURRENCE_LABEL[d.recurrence]}</Badge>}

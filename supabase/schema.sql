@@ -59,6 +59,8 @@ alter table public.discussions
 alter table public.discussions
   add column if not exists requires_bashi_review boolean not null default false;
 alter table public.discussions
+  add column if not exists requires_other_review boolean not null default false;
+alter table public.discussions
   add column if not exists important boolean not null default false;
 alter table public.discussions
   add column if not exists large_event boolean not null default false;

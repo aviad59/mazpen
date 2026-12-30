@@ -6,7 +6,7 @@ import { Badge } from "./ui/Badge";
 import { StatusBadge } from "./StatusBadge";
 import { cn } from "@/lib/utils";
 import type { DateWindow, Discussion, Participant } from "@/types";
-import { HOME_UNIT, RECURRENCE_LABEL, T, WINDOW_LABEL } from "@/lib/he";
+import { HOME_UNIT, OTHER_REVIEW_LABEL, RECURRENCE_LABEL, T, WINDOW_LABEL } from "@/lib/he";
 
 interface Props {
   discussion: Discussion;
@@ -197,6 +197,9 @@ export function DiscussionCard({ discussion: d, lookupParticipant, onOpen, compa
         )}
         {d.requiresBashiReview && (
           <Badge tone="warning">דורש מעבר של בשי</Badge>
+        )}
+        {d.requiresOtherReview && (
+          <Badge tone="warning">{OTHER_REVIEW_LABEL}</Badge>
         )}
         {d.important && (
           <Badge tone="warning" className="gap-1">

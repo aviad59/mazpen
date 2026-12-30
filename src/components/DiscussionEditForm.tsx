@@ -7,7 +7,7 @@ import { DrivingTimeIcon } from "./ui/DrivingTimeIcon";
 import { ParticipantPicker } from "./ParticipantPicker";
 import { DateWindowPicker } from "./DateWindowPicker";
 import { useStore } from "@/store/useStore";
-import { RECURRENCE_LABEL, STATUS_LABEL, T, isPEDiscussion } from "@/lib/he";
+import { OTHER_REVIEW_LABEL, RECURRENCE_LABEL, STATUS_LABEL, T, isPEDiscussion } from "@/lib/he";
 import type { DateWindow, Discussion, DiscussionStatus, Recurrence } from "@/types";
 
 export interface EditState {
@@ -26,6 +26,7 @@ export interface EditState {
   drivingTimePreference: boolean;
   largeEvent: boolean;
   requiresBashiReview: boolean;
+  requiresOtherReview: boolean;
 }
 
 interface Props {
@@ -215,6 +216,19 @@ export function DiscussionEditForm({ discussion, state, onChange, isBashiUser }:
                 <span>
                   דורש מעבר של בשי
                   {isBashiUser && (
+                    <span className="text-xs text-muted-foreground mr-1">(יתאפס בשמירה)</span>
+                  )}
+                </span>
+              }
+            />
+            <Switch
+              checked={isBashiUser ? state.requiresOtherReview : false}
+              onChange={(v) => onChange({ requiresOtherReview: v })}
+              disabled={!isBashiUser}
+              label={
+                <span>
+                  {OTHER_REVIEW_LABEL}
+                  {!isBashiUser && discussion.requiresOtherReview && (
                     <span className="text-xs text-muted-foreground mr-1">(יתאפס בשמירה)</span>
                   )}
                 </span>

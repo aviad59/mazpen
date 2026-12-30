@@ -171,6 +171,8 @@ export interface Discussion {
 
   /** Requires review/handoff by בשי before it can proceed. Auto-clears when בשי edits the discussion. */
   requiresBashiReview?: boolean;
+  /** "דורש מעבר ע'": set automatically when רותם בשי creates the discussion. Stays until toggled off or edited by anyone else. */
+  requiresOtherReview?: boolean;
   /** Pinned as high priority. */
   important?: boolean;
   notes?: string;

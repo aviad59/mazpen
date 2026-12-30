@@ -28,7 +28,7 @@ import {
 } from "@/lib/db";
 import { isBackendConfigured } from "@/lib/repo";
 import { supabase } from "@/lib/supabaseClient";
-import { WINDOW_LABEL, isPEDiscussion } from "@/lib/he";
+import { WINDOW_LABEL, isPEDiscussion, isBashiName, OTHER_REVIEW_LABEL } from "@/lib/he";
 import { uid, scheduledWeekForWindow } from "@/lib/utils";
 import { getNotificationSettings } from "@/lib/notificationSettings";
 import { scheduleNotification, cancelNotification } from "@/lib/notificationQueue";
@@ -186,9 +186,13 @@ function buildEvent(kind: HistoryKind, text: string, meta?: Record<string, unkno
 }
 
 async function upsert(discussion: Discussion, event?: HistoryEvent) {
+  // "דורש מעבר ע'" stays until it is toggled off or anyone other than בשי changes the discussion.
+  const clearsOtherReview = !!discussion.requiresOtherReview && !isBashiName(currentUserName);
+  const history = event ? [...discussion.history, event] : discussion.history;
   const next: Discussion = {
     ...discussion,
-    history: event ? [...discussion.history, event] : discussion.history,
+    requiresOtherReview: clearsOtherReview ? false : discussion.requiresOtherReview,
+    history: clearsOtherReview ? [...history, buildEvent("edited", `"${OTHER_REVIEW_LABEL}" בוטל`)] : history,
     updatedAt: new Date().toISOString(),
   };
   await dbPut(next);
@@ -249,6 +253,8 @@ async function createDiscussion(input: CreateDiscussionInput): Promise<Discussio
     drivingTimePreference: input.drivingTimePreference ?? false,
     largeEvent: input.largeEvent ?? false,
     requiresBashiReview: input.requiresBashiReview ?? false,
+    // Everything בשי creates is flagged for review by the other side.
+    requiresOtherReview: isBashiName(currentUserName),
     important: input.important ?? false,
     history: input.fromRequest
       ? [

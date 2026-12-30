@@ -2,7 +2,7 @@
  * Builds a human-readable Hebrew description of what changed when a
  * discussion's details are edited, for the activity log.
  */
-import { RECURRENCE_LABEL } from "@/lib/he";
+import { OTHER_REVIEW_LABEL, RECURRENCE_LABEL } from "@/lib/he";
 import type { Discussion, Participant } from "@/types";
 
 function namesFor(ids: string[], lookupParticipant: (id: string) => Participant | undefined): string[] {
@@ -94,6 +94,10 @@ export function describeChanges(
 
   if (patch.requiresBashiReview !== undefined && patch.requiresBashiReview !== (before.requiresBashiReview ?? false)) {
     changes.push(`"דורש מעבר של בשי" ${patch.requiresBashiReview ? "הופעל" : "בוטל"}`);
+  }
+
+  if (patch.requiresOtherReview !== undefined && patch.requiresOtherReview !== (before.requiresOtherReview ?? false)) {
+    changes.push(`"${OTHER_REVIEW_LABEL}" ${patch.requiresOtherReview ? "הופעל" : "בוטל"}`);
   }
 
   if ("notes" in patch && (patch.notes ?? "") !== (before.notes ?? "")) {

@@ -34,6 +34,7 @@ interface DiscussionRow {
   requires_summary: boolean;
   requires_substrate: boolean;
   requires_bashi_review: boolean | null;
+  requires_other_review: boolean | null;
   recurrence: Recurrence;
   duration_minutes: number | null;
   notes: string | null;
@@ -90,6 +91,7 @@ function fromDiscussionRow(r: DiscussionRow): Discussion {
     requiresSummary: r.requires_summary && !isPEDiscussion(r.name) && !r.large_event,
     requiresSubstrate: r.requires_substrate ?? true,
     requiresBashiReview: r.requires_bashi_review ?? false,
+    requiresOtherReview: r.requires_other_review ?? false,
     recurrence: r.recurrence ?? "none",
     durationMinutes: r.duration_minutes ?? undefined,
     notes: r.notes ?? undefined,
@@ -119,6 +121,7 @@ function toDiscussionRow(d: Discussion): DiscussionRow {
     requires_summary: d.requiresSummary && !isPEDiscussion(d.name) && !d.largeEvent,
     requires_substrate: d.requiresSubstrate,
     requires_bashi_review: d.requiresBashiReview ?? false,
+    requires_other_review: d.requiresOtherReview ?? false,
     recurrence: d.recurrence,
     duration_minutes: d.durationMinutes ?? null,
     notes: d.notes ?? null,
@@ -180,7 +183,7 @@ export function createSupabaseRepo(_url: string, _anonKey: string): Repository {
       const { data, error } = await client
         .from("discussions")
         .select(
-          "id,name,status,date_window,scheduled_week,participant_ids,extra_participants,optional_participant_ids,non_blocking_participant_ids,leader_id,requires_summary,requires_substrate,requires_bashi_review,recurrence,duration_minutes,notes,summary,driving_time_preference,large_event,important,cycles,history,created_at,updated_at"
+          "id,name,status,date_window,scheduled_week,participant_ids,extra_participants,optional_participant_ids,non_blocking_participant_ids,leader_id,requires_summary,requires_substrate,requires_bashi_review,requires_other_review,recurrence,duration_minutes,notes,summary,driving_time_preference,large_event,important,cycles,history,created_at,updated_at"
         )
         .limit(5000);
       if (error) throw error;
