@@ -57,24 +57,6 @@ export function DiscussionCard({ discussion: d, lookupParticipant, onOpen, compa
         }
       }}
     >
-      {/* Yellow dot for "new" status */}
-      {d.status === "new" && (
-        <span
-          className="absolute top-2 left-2 w-2.5 h-2.5 rounded-full bg-yellow-400"
-          title={"חדש — טרם תואם"}
-        />
-      )}
-      {/* Orange dot for substrate — offset right if yellow dot also showing */}
-      {d.requiresSubstrate && (
-        <span
-          className={cn(
-            "absolute top-2 w-2.5 h-2.5 rounded-full bg-orange-400",
-            d.status === "new" ? "left-6" : "left-2"
-          )}
-          title={"דורש מצע"}
-        />
-      )}
-
       {/* Header */}
       <div className="flex items-start justify-between gap-2">
         <h3
@@ -85,25 +67,24 @@ export function DiscussionCard({ discussion: d, lookupParticipant, onOpen, compa
         >
           {d.name}
         </h3>
+        {/* Timing — top-left corner (RTL end) */}
+        {!hideWindow && (
+          <div
+            className={cn(
+              "shrink-0 flex items-center gap-1 text-xs font-medium whitespace-nowrap mt-[2px]",
+              thisWeek ? "text-accent" : "text-foreground/70"
+            )}
+          >
+            <CalendarRange size={13} />
+            <span>{WINDOW_LABEL[d.dateWindow]}</span>
+          </div>
+        )}
       </div>
 
       {participantsChanged && (
         <div className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-red-600 px-2 py-0.5 text-[11px] font-semibold text-white">
           <Users size={11} />
           שונו משתתפים
-        </div>
-      )}
-
-      {/* Date window row */}
-      {!hideWindow && (
-        <div
-          className={cn(
-            "mt-2 flex items-center gap-1.5 text-sm font-medium",
-            thisWeek ? "text-accent" : "text-foreground/70"
-          )}
-        >
-          <CalendarRange size={14} />
-          <span>{WINDOW_LABEL[d.dateWindow]}</span>
         </div>
       )}
 

@@ -128,6 +128,8 @@ export interface DiscussionRequest {
   /** Temporary (ad-hoc) participant names who aren't in the system. */
   extraParticipants?: string[];
   durationMinutes?: number;
+  /** Write-only: secret set on public-form requests so the requester can edit them. */
+  editToken?: string;
   status: RequestStatus;
   createdAt: string;
   updatedAt: string;

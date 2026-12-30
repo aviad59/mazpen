@@ -82,7 +82,9 @@ export async function submitDiscussionRequest(input: {
   nonBlockingParticipantIds?: string[];
   extraParticipants?: string[];
   durationMinutes?: number;
-}): Promise<void> {
+  /** Public form: give the request a secret so the requester can edit it later. */
+  withEditToken?: boolean;
+}): Promise<{ id: string; editToken?: string }> {
   const now = new Date().toISOString();
   const r: DiscussionRequest = {
     id: uid("req-"),
@@ -94,6 +96,7 @@ export async function submitDiscussionRequest(input: {
     nonBlockingParticipantIds: input.nonBlockingParticipantIds?.length ? input.nonBlockingParticipantIds : undefined,
     extraParticipants: cleanNames(input.extraParticipants),
     durationMinutes: input.durationMinutes,
+    editToken: input.withEditToken ? crypto.randomUUID() + crypto.randomUUID() : undefined,
     status: "pending",
     createdAt: now,
     updatedAt: now,
@@ -106,6 +109,8 @@ export async function submitDiscussionRequest(input: {
   await supabase.functions
     .invoke("notify-new-request", { body: { requestId: r.id } })
     .catch(() => { /* non-critical */ });
+
+  return { id: r.id, editToken: r.editToken };
 }
 
 supabase
