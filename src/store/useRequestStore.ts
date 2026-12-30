@@ -54,7 +54,7 @@ export async function rejectRequest(id: string): Promise<void> {
   setState({ requests: state.requests.map((x) => (x.id === id ? updated : x)) });
 }
 
-export async function updateRequest(id: string, patch: Partial<Pick<DiscussionRequest, "title" | "notes" | "participantIds" | "extraParticipants" | "requesterName" | "durationMinutes">>): Promise<void> {
+export async function updateRequest(id: string, patch: Partial<Pick<DiscussionRequest, "title" | "notes" | "participantIds" | "optionalParticipantIds" | "nonBlockingParticipantIds" | "extraParticipants" | "requesterName" | "durationMinutes">>): Promise<void> {
   const r = state.requests.find((x) => x.id === id);
   if (!r) return;
   const updated: DiscussionRequest = { ...r, ...patch, updatedAt: new Date().toISOString() };
@@ -78,9 +78,13 @@ export async function submitDiscussionRequest(input: {
   requesterName: string;
   notes?: string;
   participantIds: string[];
+  optionalParticipantIds?: string[];
+  nonBlockingParticipantIds?: string[];
   extraParticipants?: string[];
   durationMinutes?: number;
-}): Promise<void> {
+  /** Public form: give the request a secret so the requester can edit it later. */
+  withEditToken?: boolean;
+}): Promise<{ id: string; editToken?: string }> {
   const now = new Date().toISOString();
   const r: DiscussionRequest = {
     id: uid("req-"),
@@ -88,8 +92,11 @@ export async function submitDiscussionRequest(input: {
     requesterName: input.requesterName.trim(),
     notes: input.notes?.trim() || undefined,
     participantIds: input.participantIds,
+    optionalParticipantIds: input.optionalParticipantIds?.length ? input.optionalParticipantIds : undefined,
+    nonBlockingParticipantIds: input.nonBlockingParticipantIds?.length ? input.nonBlockingParticipantIds : undefined,
     extraParticipants: cleanNames(input.extraParticipants),
     durationMinutes: input.durationMinutes,
+    editToken: input.withEditToken ? crypto.randomUUID() + crypto.randomUUID() : undefined,
     status: "pending",
     createdAt: now,
     updatedAt: now,
@@ -102,6 +109,8 @@ export async function submitDiscussionRequest(input: {
   await supabase.functions
     .invoke("notify-new-request", { body: { requestId: r.id } })
     .catch(() => { /* non-critical */ });
+
+  return { id: r.id, editToken: r.editToken };
 }
 
 supabase

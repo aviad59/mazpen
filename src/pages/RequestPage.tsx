@@ -1,12 +1,14 @@
 import * as React from "react";
-import { Compass, CheckCircle2, Loader2, UserPlus, X } from "lucide-react";
+import { Compass, CheckCircle2, Loader2, UserPlus, X, Pencil } from "lucide-react";
 import { Input, Textarea, Label } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Avatar } from "@/components/ui/Avatar";
+import { Badge } from "@/components/ui/Badge";
 import { cn } from "@/lib/utils";
 import { submitDiscussionRequest } from "@/store/useRequestStore";
-import { listParticipantsPublic } from "@/lib/requestsDb";
+import { listParticipantsPublic, getRequestForEdit, updateRequestByToken, type EditableRequest } from "@/lib/requestsDb";
+import { loadMyRequests, rememberMyRequest, forgetMyRequests, type MyRequestRef } from "@/lib/myRequests";
 import { APP_NAME } from "@/lib/he";
 
 interface PublicParticipant {
@@ -15,6 +17,14 @@ interface PublicParticipant {
   role: string | null;
   unit: string | null;
 }
+
+function StatusBadge({ status }: { status: EditableRequest["status"] }) {
+  if (status === "approved") return <Badge tone="accent">אושר</Badge>;
+  if (status === "rejected") return <Badge tone="danger">נדחה</Badge>;
+  return <Badge tone="warning">ממתין</Badge>;
+}
+
+const NOT_EDITABLE_MSG = "הבקשה כבר טופלה ולא ניתן לערוך אותה.";
 
 export function RequestPage() {
   const [title, setTitle] = React.useState("");
@@ -29,6 +39,40 @@ export function RequestPage() {
   const [submitted, setSubmitted] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [search, setSearch] = React.useState("");
+  /** The request being edited (null = creating a new one). */
+  const [editing, setEditing] = React.useState<MyRequestRef | null>(null);
+  /** Last request submitted/saved, for the success screen's "edit" button. */
+  const [lastRef, setLastRef] = React.useState<MyRequestRef | null>(null);
+  const [wasEdit, setWasEdit] = React.useState(false);
+  const [myRequests, setMyRequests] = React.useState<(EditableRequest & { token: string })[]>([]);
+  const [loadingEdit, setLoadingEdit] = React.useState<string | null>(null);
+
+  const refreshMyRequests = React.useCallback(async () => {
+    const refs = loadMyRequests();
+    if (!refs.length) {
+      setMyRequests([]);
+      return;
+    }
+    const results = await Promise.all(
+      refs.map((ref) =>
+        getRequestForEdit(ref.id, ref.token)
+          .then((r) => ({ ref, r }))
+          // Network/migration error: keep the ref, just don't show it now.
+          .catch(() => ({ ref, r: undefined }))
+      )
+    );
+    // null = the request no longer exists (deleted by the team): forget it.
+    forgetMyRequests(results.filter((x) => x.r === null).map((x) => x.ref.id));
+    setMyRequests(
+      results
+        .filter((x): x is { ref: MyRequestRef; r: EditableRequest } => !!x.r)
+        .map((x) => ({ ...x.r, token: x.ref.token }))
+    );
+  }, []);
+
+  React.useEffect(() => {
+    void refreshMyRequests();
+  }, [refreshMyRequests]);
 
   React.useEffect(() => {
     listParticipantsPublic()
@@ -85,24 +129,99 @@ export function RequestPage() {
 
   const canSubmit = title.trim().length > 0 && requesterName.trim().length > 0 && !submitting;
 
+  function resetForm() {
+    setTitle("");
+    setRequesterName("");
+    setNotes("");
+    setDurationMinutes("");
+    setSelectedIds([]);
+    setExtraNames([]);
+    setSearch("");
+    setError(null);
+  }
+
+  /** Loads one of my requests into the form for editing. */
+  async function startEdit(ref: MyRequestRef) {
+    setLoadingEdit(ref.id);
+    setError(null);
+    try {
+      const r = await getRequestForEdit(ref.id, ref.token);
+      if (!r) {
+        forgetMyRequests([ref.id]);
+        await refreshMyRequests();
+        setSubmitted(false);
+        setError("הבקשה לא נמצאה.");
+        return;
+      }
+      if (r.status !== "pending") {
+        await refreshMyRequests();
+        setSubmitted(false);
+        setError(NOT_EDITABLE_MSG);
+        return;
+      }
+      setTitle(r.title);
+      setRequesterName(r.requesterName);
+      setNotes(r.notes ?? "");
+      setDurationMinutes(r.durationMinutes?.toString() ?? "");
+      setSelectedIds(r.participantIds);
+      setExtraNames(r.extraParticipants);
+      setSearch("");
+      setEditing(ref);
+      setSubmitted(false);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "אירעה שגיאה, נסה שוב");
+    } finally {
+      setLoadingEdit(null);
+    }
+  }
+
+  function cancelEdit() {
+    setEditing(null);
+    resetForm();
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!canSubmit) return;
     setSubmitting(true);
     setError(null);
     try {
-      const parsedDuration = durationMinutes.trim() ? parseInt(durationMinutes, 10) : undefined;
-      await submitDiscussionRequest({
-        title,
-        requesterName,
-        notes: notes || undefined,
+      const parsed = durationMinutes.trim() ? parseInt(durationMinutes, 10) : undefined;
+      const fields = {
+        title: title.trim(),
+        requesterName: requesterName.trim(),
+        notes: notes.trim() || undefined,
         participantIds: selectedIds,
-        extraParticipants: extraNames,
-        durationMinutes: parsedDuration && !isNaN(parsedDuration) ? parsedDuration : undefined,
-      });
+        extraParticipants: [...new Set(extraNames.map((n) => n.trim()).filter(Boolean))],
+        durationMinutes: parsed && !isNaN(parsed) ? parsed : undefined,
+      };
+      if (editing) {
+        await updateRequestByToken(editing.id, editing.token, fields);
+        setLastRef(editing);
+        setWasEdit(true);
+        setEditing(null);
+      } else {
+        const { id, editToken } = await submitDiscussionRequest({ ...fields, withEditToken: true });
+        if (editToken) {
+          const ref = { id, token: editToken };
+          rememberMyRequest(ref);
+          setLastRef(ref);
+        } else {
+          setLastRef(null);
+        }
+        setWasEdit(false);
+      }
       setSubmitted(true);
+      void refreshMyRequests();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "אירעה שגיאה, נסה שוב");
+      const code = (err as { code?: string } | null)?.code;
+      if (editing && code === "P0002") {
+        setError(NOT_EDITABLE_MSG);
+        void refreshMyRequests();
+      } else {
+        setError(err instanceof Error ? err.message : (err as { message?: string })?.message ?? "אירעה שגיאה, נסה שוב");
+      }
     } finally {
       setSubmitting(false);
     }
@@ -125,32 +244,75 @@ export function RequestPage() {
         {submitted ? (
           <div className="flex flex-col items-center justify-center gap-4 py-16 text-center">
             <CheckCircle2 size={56} className="text-green-500" />
-            <h2 className="text-xl font-bold">הבקשה נשלחה בהצלחה!</h2>
+            <h2 className="text-xl font-bold">{wasEdit ? "השינויים נשמרו!" : "הבקשה נשלחה בהצלחה!"}</h2>
             <p className="text-muted-foreground text-sm max-w-xs">
               הבקשה שלך התקבלה ותיבדק בקרוב. לאחר האישור הדיון יתווסף למערכת.
+              {lastRef && " עד שהבקשה תטופל אפשר לערוך אותה מהדפדפן הזה."}
             </p>
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => {
-                setTitle("");
-                setRequesterName("");
-                setNotes("");
-                setDurationMinutes("");
-                setSelectedIds([]);
-                setExtraNames([]);
-                setSubmitted(false);
-              }}
-            >
-              שליחת בקשה נוספת
-            </Button>
+            <div className="flex flex-wrap justify-center gap-2">
+              {lastRef && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => void startEdit(lastRef)}
+                  disabled={loadingEdit === lastRef.id}
+                  className="gap-1.5"
+                >
+                  {loadingEdit === lastRef.id ? <Loader2 size={14} className="animate-spin" /> : <Pencil size={14} />}
+                  עריכת הבקשה
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => {
+                  resetForm();
+                  setSubmitted(false);
+                }}
+              >
+                שליחת בקשה נוספת
+              </Button>
+            </div>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-6">
+            {!editing && myRequests.length > 0 && (
+              <Card className="p-3 space-y-2">
+                <h3 className="text-sm font-semibold">הבקשות שלי</h3>
+                <div className="divide-y divide-border">
+                  {myRequests.map((r) => (
+                    <div key={r.id} className="flex items-center gap-2 py-2">
+                      <div className="flex-1 min-w-0">
+                        <div className="text-sm font-medium truncate">{r.title}</div>
+                        <div className="text-xs text-muted-foreground">
+                          {new Date(r.createdAt).toLocaleDateString("he-IL")}
+                        </div>
+                      </div>
+                      <StatusBadge status={r.status} />
+                      {r.status === "pending" && (
+                        <button
+                          type="button"
+                          onClick={() => void startEdit({ id: r.id, token: r.token })}
+                          disabled={loadingEdit === r.id}
+                          className="p-1.5 rounded hover:bg-muted transition-colors text-muted-foreground"
+                          title="עריכה"
+                          aria-label={`ערוך את ${r.title}`}
+                        >
+                          {loadingEdit === r.id ? <Loader2 size={14} className="animate-spin" /> : <Pencil size={14} />}
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </Card>
+            )}
+
             <div>
-              <h2 className="text-lg font-bold mb-1">בקשת הוספת דיון</h2>
+              <h2 className="text-lg font-bold mb-1">{editing ? "עריכת בקשה" : "בקשת הוספת דיון"}</h2>
               <p className="text-sm text-muted-foreground">
-                מלא את הפרטים ואנחנו נבדוק את הבקשה בהקדם.
+                {editing
+                  ? "ניתן לערוך את הבקשה כל עוד היא ממתינה לטיפול."
+                  : "מלא את הפרטים ואנחנו נבדוק את הבקשה בהקדם."}
               </p>
             </div>
 
@@ -308,16 +470,25 @@ export function RequestPage() {
               </p>
             )}
 
-            <Button type="submit" disabled={!canSubmit} className="w-full">
-              {submitting ? (
-                <span className="flex items-center gap-2">
-                  <Loader2 size={16} className="animate-spin" />
-                  שולח...
-                </span>
-              ) : (
-                "שלח בקשה"
+            <div className="flex gap-2">
+              {editing && (
+                <Button type="button" variant="ghost" onClick={cancelEdit} className="flex-1">
+                  ביטול
+                </Button>
               )}
-            </Button>
+              <Button type="submit" disabled={!canSubmit} className="flex-[2] w-full">
+                {submitting ? (
+                  <span className="flex items-center gap-2">
+                    <Loader2 size={16} className="animate-spin" />
+                    {editing ? "שומר..." : "שולח..."}
+                  </span>
+                ) : editing ? (
+                  "שמור שינויים"
+                ) : (
+                  "שלח בקשה"
+                )}
+              </Button>
+            </div>
           </form>
         )}
       </main>

@@ -32,6 +32,14 @@ function StatusBadgeInbox({ status }: { status: DiscussionRequest["status"] }) {
   return <Badge tone="warning">ממתין</Badge>;
 }
 
+type RequestPatch = Partial<Pick<DiscussionRequest, "title" | "requesterName" | "notes" | "participantIds" | "optionalParticipantIds" | "nonBlockingParticipantIds" | "extraParticipants" | "durationMinutes">>;
+
+/** Parses the duration field; undefined unless it's a whole number of minutes in 1–480. */
+function parseDuration(raw: string): number | undefined {
+  const n = Number(raw.trim());
+  return raw.trim() && Number.isInteger(n) && n >= 1 && n <= 480 ? n : undefined;
+}
+
 // ---- Edit sheet -----------------------------------------------------------
 
 interface EditSheetProps {
@@ -40,7 +48,7 @@ interface EditSheetProps {
   request: DiscussionRequest | null;
   participants: Participant[];
   onCreate: (input: { name: string; role?: string; unit?: string }) => Promise<Participant>;
-  onSave: (id: string, patch: Partial<Pick<DiscussionRequest, "title" | "requesterName" | "notes" | "participantIds" | "extraParticipants" | "durationMinutes">>) => Promise<void>;
+  onSave: (id: string, patch: RequestPatch) => Promise<void>;
 }
 
 function EditSheet({ open, onClose, request, participants, onCreate, onSave }: EditSheetProps) {
@@ -49,6 +57,8 @@ function EditSheet({ open, onClose, request, participants, onCreate, onSave }: E
   const [notes, setNotes] = React.useState("");
   const [durationMinutes, setDurationMinutes] = React.useState("");
   const [selectedIds, setSelectedIds] = React.useState<string[]>([]);
+  const [optionalIds, setOptionalIds] = React.useState<string[]>([]);
+  const [nonBlockingIds, setNonBlockingIds] = React.useState<string[]>([]);
   const [extraNames, setExtraNames] = React.useState<string[]>([]);
   const [saving, setSaving] = React.useState(false);
 
@@ -59,24 +69,29 @@ function EditSheet({ open, onClose, request, participants, onCreate, onSave }: E
     setNotes(request.notes ?? "");
     setDurationMinutes(request.durationMinutes?.toString() ?? "");
     setSelectedIds(request.participantIds);
+    setOptionalIds(request.optionalParticipantIds ?? []);
+    setNonBlockingIds(request.nonBlockingParticipantIds ?? []);
     setExtraNames(request.extraParticipants ?? []);
   }, [open, request]);
 
-  const canSave = title.trim().length > 0 && requesterName.trim().length > 0 && !saving;
+  const parsedDuration = parseDuration(durationMinutes);
+  const canSave = title.trim().length > 0 && requesterName.trim().length > 0 && parsedDuration !== undefined && !saving;
 
   async function handleSave() {
     if (!request || !canSave) return;
     setSaving(true);
-    const parsedDuration = durationMinutes.trim() ? parseInt(durationMinutes, 10) : undefined;
     try {
       await onSave(request.id, {
         title: title.trim(),
         requesterName: requesterName.trim(),
         notes: notes.trim() || undefined,
         participantIds: selectedIds,
+        // Empty arrays (not undefined) so clearing a mark is saved too.
+        optionalParticipantIds: optionalIds.filter((id) => selectedIds.includes(id)),
+        nonBlockingParticipantIds: nonBlockingIds.filter((id) => selectedIds.includes(id)),
+        durationMinutes: parsedDuration,
         // Leave the field out when there were and are none (see requestsDb.toRow).
         extraParticipants: extraNames.length || request.extraParticipants?.length ? extraNames : undefined,
-        durationMinutes: parsedDuration && !isNaN(parsedDuration) ? parsedDuration : undefined,
       });
       onClose();
     } finally {
@@ -114,7 +129,7 @@ function EditSheet({ open, onClose, request, participants, onCreate, onSave }: E
           <Textarea id="edit-notes" value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} />
         </div>
         <div>
-          <Label htmlFor="edit-duration">משך הדיון (דקות)</Label>
+          <Label htmlFor="edit-duration">משך הדיון (דקות) *</Label>
           <Input
             id="edit-duration"
             type="number"
@@ -132,6 +147,10 @@ function EditSheet({ open, onClose, request, participants, onCreate, onSave }: E
             value={selectedIds}
             onChange={setSelectedIds}
             onCreate={onCreate}
+            optionalIds={optionalIds}
+            onOptionalChange={setOptionalIds}
+            nonBlockingIds={nonBlockingIds}
+            onNonBlockingChange={setNonBlockingIds}
             extraValue={extraNames}
             onExtraChange={setExtraNames}
           />
@@ -156,6 +175,8 @@ function AddRequestSheet({ open, onClose, participants, onCreate }: AddRequestSh
   const [notes, setNotes] = React.useState("");
   const [durationMinutes, setDurationMinutes] = React.useState("");
   const [selectedIds, setSelectedIds] = React.useState<string[]>([]);
+  const [optionalIds, setOptionalIds] = React.useState<string[]>([]);
+  const [nonBlockingIds, setNonBlockingIds] = React.useState<string[]>([]);
   const [extraNames, setExtraNames] = React.useState<string[]>([]);
   const [saving, setSaving] = React.useState(false);
 
@@ -166,23 +187,27 @@ function AddRequestSheet({ open, onClose, participants, onCreate }: AddRequestSh
     setNotes("");
     setDurationMinutes("");
     setSelectedIds([]);
+    setOptionalIds([]);
+    setNonBlockingIds([]);
     setExtraNames([]);
   }, [open]);
 
-  const canSave = title.trim().length > 0 && requesterName.trim().length > 0 && !saving;
+  const parsedDuration = parseDuration(durationMinutes);
+  const canSave = title.trim().length > 0 && requesterName.trim().length > 0 && parsedDuration !== undefined && !saving;
 
   async function handleSave() {
     if (!canSave) return;
     setSaving(true);
-    const parsedDuration = durationMinutes.trim() ? parseInt(durationMinutes, 10) : undefined;
     try {
       await submitDiscussionRequest({
         title: title.trim(),
         requesterName: requesterName.trim(),
         notes: notes.trim() || undefined,
         participantIds: selectedIds,
+        optionalParticipantIds: optionalIds.filter((id) => selectedIds.includes(id)),
+        nonBlockingParticipantIds: nonBlockingIds.filter((id) => selectedIds.includes(id)),
+        durationMinutes: parsedDuration,
         extraParticipants: extraNames,
-        durationMinutes: parsedDuration && !isNaN(parsedDuration) ? parsedDuration : undefined,
       });
       onClose();
     } finally {
@@ -214,7 +239,7 @@ function AddRequestSheet({ open, onClose, participants, onCreate }: AddRequestSh
           <Input id="add-req-name" value={requesterName} onChange={(e) => setRequesterName(e.target.value)} placeholder="שם מלא" />
         </div>
         <div>
-          <Label htmlFor="add-req-duration">משך הדיון (דקות)</Label>
+          <Label htmlFor="add-req-duration">משך הדיון (דקות) *</Label>
           <Input
             id="add-req-duration"
             type="number"
@@ -236,6 +261,10 @@ function AddRequestSheet({ open, onClose, participants, onCreate }: AddRequestSh
             value={selectedIds}
             onChange={setSelectedIds}
             onCreate={onCreate}
+            optionalIds={optionalIds}
+            onOptionalChange={setOptionalIds}
+            nonBlockingIds={nonBlockingIds}
+            onNonBlockingChange={setNonBlockingIds}
             extraValue={extraNames}
             onExtraChange={setExtraNames}
           />
@@ -305,6 +334,12 @@ function RequestCard({ req, lookupParticipant, onApprove, onEdit, onReject, onDe
             <span key={p.id} className="flex items-center gap-1 text-xs bg-muted rounded-full px-2 py-1">
               <Avatar name={p.name} size="xs" />
               {p.name}
+              {req.optionalParticipantIds?.includes(p.id) && (
+                <span className="text-[10px] font-semibold text-muted-foreground">· רשות</span>
+              )}
+              {req.nonBlockingParticipantIds?.includes(p.id) && (
+                <span className="text-[10px] font-semibold text-emerald-600">· לא מעכב</span>
+              )}
             </span>
           ))}
           {req.extraParticipants?.map((name) => (
@@ -380,6 +415,8 @@ export function InboxView({ addOpen = false, onAddClose }: InboxViewProps) {
     await createDiscussion({
       name: req.title,
       participantIds: req.participantIds,
+      optionalParticipantIds: req.optionalParticipantIds?.length ? req.optionalParticipantIds : undefined,
+      nonBlockingParticipantIds: req.nonBlockingParticipantIds?.length ? req.nonBlockingParticipantIds : undefined,
       extraParticipants: req.extraParticipants?.length ? req.extraParticipants : undefined,
       leaderId,
       notes: req.notes,
@@ -394,7 +431,7 @@ export function InboxView({ addOpen = false, onAddClose }: InboxViewProps) {
     await approveRequest(req.id);
   }
 
-  async function handleEdit(id: string, patch: Partial<Pick<DiscussionRequest, "title" | "requesterName" | "notes" | "participantIds" | "extraParticipants" | "durationMinutes">>) {
+  async function handleEdit(id: string, patch: RequestPatch) {
     await updateRequest(id, patch);
   }
 

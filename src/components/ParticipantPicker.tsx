@@ -57,6 +57,16 @@ export function ParticipantPicker({
   const [creatingForName, setCreatingForName] = React.useState<string | null>(null);
   const [draftRole, setDraftRole] = React.useState("");
   const [draftUnit, setDraftUnit] = React.useState(HOME_UNIT);
+  const searchRef = React.useRef<HTMLInputElement>(null);
+
+  /** Picking from a filtered list: clear the search and keep typing. */
+  function pickFromList(id: string) {
+    toggle(id);
+    if (query) {
+      setQuery("");
+      searchRef.current?.focus();
+    }
+  }
 
   const selected = value
     .map((id) => participants.find((p) => p.id === id))
@@ -139,6 +149,7 @@ export function ParticipantPicker({
     onChange([...value, p.id]);
     setCreatingForName(null);
     setQuery("");
+    searchRef.current?.focus();
     setDraftRole("");
     setDraftUnit(HOME_UNIT);
   }
@@ -154,6 +165,7 @@ export function ParticipantPicker({
     if (!name || !onExtraChange) return;
     if (!extraValue.includes(name)) onExtraChange([...extraValue, name]);
     setQuery("");
+    searchRef.current?.focus();
   }
 
   /** Enter: pick the first suggestion, or add the text as a temporary participant. */
@@ -298,6 +310,7 @@ export function ParticipantPicker({
           className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground"
         />
         <Input
+          ref={searchRef}
           value={query}
           onChange={(e) => {
             setQuery(e.target.value);
@@ -394,7 +407,7 @@ export function ParticipantPicker({
                     <li key={p.id}>
                       <button
                         type="button"
-                        onClick={() => toggle(p.id)}
+                        onClick={() => pickFromList(p.id)}
                         className={cn(
                           "w-full flex items-center gap-3 p-2.5 text-right hover:bg-muted/70 transition-colors",
                           isOn && "bg-accent/5"
