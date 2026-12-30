@@ -15,6 +15,7 @@ import { IOSInstallBanner } from "./components/IOSInstallBanner";
 import { EnableNotificationsBanner } from "./components/EnableNotificationsBanner";
 import { BashiReviewAlert } from "./components/BashiReviewAlert";
 import { TasksView } from "./components/TasksView";
+import { StatsView } from "./components/StatsView";
 import { WhatsNewPopup } from "./components/WhatsNewPopup";
 import { checkOnEntry, lastSummary, type WhatsNew } from "./lib/whatsNew";
 import { useStore, setCurrentUserName } from "./store/useStore";
@@ -203,6 +204,7 @@ export default function App() {
           setAddOpen(true);
         }}
         onOpenSearch={() => setTab("search")}
+        onOpenStats={() => setTab("stats")}
         onOpenParticipants={() => setParticipantsOpen(true)}
         onOpenNotificationSettings={() => setNotificationSettingsOpen(true)}
         onClearAll={handleClearAll}
@@ -216,6 +218,7 @@ export default function App() {
         {(tab as string) === "search" && <SearchView onOpenDiscussion={setOpenId} />}
         {tab === "inbox" && <InboxView addOpen={addInboxOpen} onAddClose={() => setAddInboxOpen(false)} />}
         {tab === "archive" && <ArchiveView onOpenDiscussion={setOpenId} />}
+        {tab === "stats" && <StatsView onOpenDiscussion={setOpenId} />}
         {tab === "tasks" && <TasksView addOpen={addTaskOpen} onAddClose={() => setAddTaskOpen(false)} />}
       </main>
 

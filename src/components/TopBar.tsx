@@ -1,4 +1,4 @@
-import { Bell, Compass, LogOut, Plus, Search, Trash2, Users } from "lucide-react";
+import { BarChart3, Bell, Compass, LogOut, Plus, Search, Trash2, Users } from "lucide-react";
 import { Button } from "./ui/Button";
 import { APP_NAME, APP_TAGLINE } from "@/lib/he";
 import { IS_DEMO } from "@/lib/isDemo";
@@ -6,6 +6,7 @@ import { IS_DEMO } from "@/lib/isDemo";
 interface Props {
   onAdd: () => void;
   onOpenSearch: () => void;
+  onOpenStats: () => void;
   onOpenParticipants: () => void;
   onOpenNotificationSettings: () => void;
   onClearAll: () => void;
@@ -17,6 +18,7 @@ interface Props {
 export function TopBar({
   onAdd,
   onOpenSearch,
+  onOpenStats,
   onOpenParticipants,
   onOpenNotificationSettings,
   onClearAll,
@@ -58,6 +60,14 @@ export function TopBar({
           title="חיפוש"
         >
           <Search size={18} />
+        </button>
+        <button
+          onClick={onOpenStats}
+          className="rounded-lg p-2 hover:bg-muted no-tap-highlight"
+          aria-label="סטטיסטיקה"
+          title="סטטיסטיקה"
+        >
+          <BarChart3 size={18} />
         </button>
         <button
           onClick={onOpenParticipants}
