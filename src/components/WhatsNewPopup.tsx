@@ -1,5 +1,5 @@
 import * as React from "react";
-import { CalendarPlus, RefreshCw, Sparkles, UserPlus, Users, X } from "lucide-react";
+import { CalendarPlus, RefreshCw, Sparkles, Users, X } from "lucide-react";
 import { Button } from "./ui/Button";
 import { STATUS_LABEL } from "@/lib/he";
 import { isEmpty, type WhatsNew } from "@/lib/whatsNew";
@@ -107,11 +107,6 @@ export function WhatsNewPopup({ data, onClose, onOpen }: Props) {
             icon={<CalendarPlus size={13} />}
             title="דיונים חדשים"
             items={data.newDiscussions.map((d) => ({ key: d.id, label: d.name, onClick: open(d.id) }))}
-          />
-          <Section
-            icon={<UserPlus size={13} />}
-            title="משתתפים חדשים"
-            items={data.newParticipants.map((p) => ({ key: p.id, label: p.name, sub: p.role }))}
           />
           <Section
             icon={<Users size={13} />}

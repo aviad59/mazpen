@@ -98,7 +98,7 @@ export default function App() {
   React.useEffect(() => {
     if (!ready || checkedRef.current) return;
     checkedRef.current = true;
-    setWhatsNew(checkOnEntry(dataRef.current.discussions, dataRef.current.participants, me));
+    setWhatsNew(checkOnEntry(dataRef.current.discussions, me));
   }, [ready, me]);
   React.useEffect(() => {
     if (!ready) return;
@@ -109,7 +109,7 @@ export default function App() {
       } else if (hiddenAt && Date.now() - hiddenAt > 15 * 60_000) {
         hiddenAt = 0;
         reload().then(() => {
-          const r = checkOnEntry(dataRef.current.discussions, dataRef.current.participants, me);
+          const r = checkOnEntry(dataRef.current.discussions, me);
           if (r) setWhatsNew(r);
         });
       }
@@ -118,7 +118,7 @@ export default function App() {
     return () => document.removeEventListener("visibilitychange", onVisibility);
   }, [ready, me, reload]);
   function showWhatsNewAgain() {
-    setWhatsNew(lastSummary(discussions, participants, me));
+    setWhatsNew(lastSummary(discussions, me));
   }
 
   const { state: pushState, subscribe: subscribePush } = usePushNotifications(user?.id);

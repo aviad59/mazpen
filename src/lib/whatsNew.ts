@@ -2,20 +2,18 @@
  * "What's new since your last visit" — per device (localStorage).
  *
  * On each app entry we compare the current data with a snapshot from the
- * previous visit (time + known participant ids) and list what other people
- * changed: new discussions, new participants, participant changes and
- * status changes. The baseline of the last shown summary is kept so the user
+ * previous visit and list what other people changed: new discussions,
+ * participant changes and status changes. The baseline of the last shown summary is kept so the user
  * can re-open it from settings after dismissing it by accident.
  */
 import { useSyncExternalStore } from "react";
-import type { Discussion, DiscussionStatus, Participant } from "@/types";
+import type { Discussion, DiscussionStatus } from "@/types";
 
 const STORAGE_KEY = "mazpen_whats_new";
 
 interface Baseline {
   /** ISO time of the visit the changes are counted from. */
   since: string;
-  knownParticipantIds: string[];
 }
 
 interface Stored {
@@ -71,7 +69,6 @@ export interface StatusChange {
 export interface WhatsNew {
   since: string;
   newDiscussions: Discussion[];
-  newParticipants: Participant[];
   participantsChanged: Discussion[];
   statusChanged: StatusChange[];
 }
@@ -79,7 +76,6 @@ export interface WhatsNew {
 export function isEmpty(w: WhatsNew): boolean {
   return (
     w.newDiscussions.length === 0 &&
-    w.newParticipants.length === 0 &&
     w.participantsChanged.length === 0 &&
     w.statusChanged.length === 0
   );
@@ -90,7 +86,7 @@ interface Me {
   name: string;
 }
 
-function compute(base: Baseline, discussions: Discussion[], participants: Participant[], me: Me): WhatsNew {
+function compute(base: Baseline, discussions: Discussion[], me: Me): WhatsNew {
   const since = base.since;
   const notMe = (by?: string, byUserId?: unknown) =>
     !(me.userId && byUserId === me.userId) && !(me.name && by === me.name);
@@ -111,15 +107,12 @@ function compute(base: Baseline, discussions: Discussion[], participants: Partic
     if (lastStatus) statusChanged.push({ discussion: d, to: (lastStatus.meta?.to as DiscussionStatus) ?? d.status });
   }
 
-  const known = new Set(base.knownParticipantIds);
-  const newParticipants = participants.filter((p) => !known.has(p.id));
-
   const byNewest = (a: Discussion, b: Discussion) => (a.updatedAt < b.updatedAt ? 1 : -1);
   newDiscussions.sort(byNewest);
   participantsChanged.sort(byNewest);
   statusChanged.sort((a, b) => byNewest(a.discussion, b.discussion));
 
-  return { since, newDiscussions, newParticipants, participantsChanged, statusChanged };
+  return { since, newDiscussions, participantsChanged, statusChanged };
 }
 
 /**
@@ -127,20 +120,20 @@ function compute(base: Baseline, discussions: Discussion[], participants: Partic
  * since the previous visit, or null when the popup should not show
  * (disabled, first visit on this device, or nothing new).
  */
-export function checkOnEntry(discussions: Discussion[], participants: Participant[], me: Me): WhatsNew | null {
-  const now: Baseline = { since: new Date().toISOString(), knownParticipantIds: participants.map((p) => p.id) };
+export function checkOnEntry(discussions: Discussion[], me: Me): WhatsNew | null {
+  const now: Baseline = { since: new Date().toISOString() };
   const prev = stored.current;
   if (!prev) {
     save({ ...stored, current: now }); // first visit: nothing to compare with yet
     return null;
   }
-  const result = compute(prev, discussions, participants, me);
+  const result = compute(prev, discussions, me);
   const empty = isEmpty(result);
   save({ ...stored, current: now, lastShown: empty ? stored.lastShown : prev });
   return stored.enabled && !empty ? result : null;
 }
 
 /** Re-computes the last summary shown (for "show again" in settings). */
-export function lastSummary(discussions: Discussion[], participants: Participant[], me: Me): WhatsNew | null {
-  return stored.lastShown ? compute(stored.lastShown, discussions, participants, me) : null;
+export function lastSummary(discussions: Discussion[], me: Me): WhatsNew | null {
+  return stored.lastShown ? compute(stored.lastShown, discussions, me) : null;
 }
