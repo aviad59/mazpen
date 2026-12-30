@@ -1,11 +1,13 @@
 import * as React from "react";
-import { BarChart3, ChevronDown, HelpCircle } from "lucide-react";
+import { BarChart3, ChevronDown, HelpCircle, Settings2 } from "lucide-react";
 import { Chip } from "./ui/Chip";
 import { EmptyState } from "./ui/EmptyState";
 import { DiscussionCard } from "./DiscussionCard";
 import { SectionHeader } from "./SectionHeader";
 import { useStore } from "@/store/useStore";
-import { classifyTopic } from "@/lib/topics";
+import { TopicsSheet } from "./TopicsSheet";
+import { autoTopic, classifyTopic, OTHER_KEY, OTHER_LABEL, type TopicConfig, type TopicMatch } from "@/lib/topics";
+import { loadTopicSettings, setDiscussionTopic, useTopicStore } from "@/store/useTopicStore";
 import { byCreatedDesc, cn } from "@/lib/utils";
 import type { Discussion, DiscussionStatus } from "@/types";
 
@@ -98,6 +100,13 @@ export function StatsView({ onOpenDiscussion }: Props) {
   const [openKey, setOpenKey] = React.useState<string | null>(null);
   const [hoverKey, setHoverKey] = React.useState<string | null>(null);
   const dark = useIsDark();
+  const { config, status: topicStatus } = useTopicStore();
+  const [topicsOpen, setTopicsOpen] = React.useState(false);
+  const canEdit = topicStatus === "ready";
+
+  React.useEffect(() => {
+    loadTopicSettings();
+  }, []);
 
   // Colour follows the topic, not its rank in the current view: slots are given once, to the
   // 7 biggest topics across all non-cancelled discussions, so filters never repaint a topic.
@@ -105,7 +114,7 @@ export function StatsView({ onOpenDiscussion }: Props) {
     const counts = new Map<string, number>();
     for (const d of discussions) {
       if (d.status === "cancelled") continue;
-      const k = classifyTopic(d).key;
+      const k = classifyTopic(d, config).key;
       counts.set(k, (counts.get(k) ?? 0) + 1);
     }
     const ranked = [...counts.entries()]
@@ -117,7 +126,7 @@ export function StatsView({ onOpenDiscussion }: Props) {
     const rest = dark ? REST_DARK : REST_LIGHT;
     const map = new Map(ranked.map((k, i) => [k, series[i]]));
     return (key: string) => map.get(key) ?? rest;
-  }, [discussions, dark]);
+  }, [discussions, dark, config]);
 
   const scoped = React.useMemo(() => discussions.filter((d) => inScope(d, scope)), [discussions, scope]);
 
@@ -129,7 +138,7 @@ export function StatsView({ onOpenDiscussion }: Props) {
   const rows = React.useMemo(() => {
     const map = new Map<string, TopicRow>();
     for (const d of scoped) {
-      const t = classifyTopic(d);
+      const t = classifyTopic(d, config);
       let row = map.get(t.key);
       if (!row) {
         row = { key: t.key, label: t.label, items: [], minutes: 0, noDuration: 0, guessed: 0, active: 0, done: 0, occurrences: 0 };
@@ -151,7 +160,7 @@ export function StatsView({ onOpenDiscussion }: Props) {
       if (b.key === "other") return -1;
       return valueOf(b) - valueOf(a);
     });
-  }, [scoped, valueOf]);
+  }, [scoped, valueOf, config]);
 
   const total = rows.reduce((s, r) => s + valueOf(r), 0);
   const max = Math.max(1, ...rows.map(valueOf));
@@ -179,12 +188,12 @@ export function StatsView({ onOpenDiscussion }: Props) {
   const uncertain = React.useMemo(
     () =>
       scoped
-        .map((d) => ({ d, t: classifyTopic(d) }))
-        .filter((x) => x.t.confidence !== "sure")
+        .map((d) => ({ d, t: classifyTopic(d, config) }))
+        .filter((x) => x.t.confidence === "guess" || x.t.confidence === "none")
         .sort((a, b) =>
           a.t.confidence === b.t.confidence ? a.t.label.localeCompare(b.t.label, "he") : a.t.confidence === "none" ? -1 : 1
         ),
-    [scoped]
+    [scoped, config]
   );
   const [uncertainOpen, setUncertainOpen] = React.useState(false);
 
@@ -194,7 +203,32 @@ export function StatsView({ onOpenDiscussion }: Props) {
 
   return (
     <div className="px-3 pb-24 lg:h-full lg:overflow-y-auto lg:max-w-3xl lg:mx-auto">
-      <SectionHeader title="סטטיסטיקה" hint="כמה דיונים — וכמה זמן — יש מכל נושא" />
+      <SectionHeader
+        title="סטטיסטיקה"
+        hint="כמה דיונים — וכמה זמן — יש מכל נושא"
+        trailing={
+          <button
+            type="button"
+            onClick={() => setTopicsOpen(true)}
+            disabled={!canEdit}
+            className="mt-0.5 inline-flex items-center gap-1 rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs font-medium hover:bg-muted disabled:opacity-50 no-tap-highlight"
+          >
+            <Settings2 size={14} /> ניהול נושאים
+          </button>
+        }
+      />
+
+      {topicStatus === "missing_table" && (
+        <p className="mb-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
+          שינוי נושאים עדיין לא זמין — צריך להריץ פעם אחת את הקובץ supabase/topics.sql ב-Supabase. עד אז מוצגים
+          הנושאים המובנים.
+        </p>
+      )}
+      {topicStatus === "error" && (
+        <p className="mb-3 rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+          טעינת הגדרות הנושאים נכשלה — מוצגים הנושאים המובנים.
+        </p>
+      )}
 
       <div className="grid grid-cols-3 gap-2 mb-3">
         <Tile label="סה״כ דיונים" value={String(notCancelled.length)} />
@@ -309,13 +343,17 @@ export function StatsView({ onOpenDiscussion }: Props) {
                   {open && (
                     <div className="px-2 pb-2 space-y-2">
                       {r.items.map((d) => (
-                        <DiscussionCard
-                          key={d.id}
-                          discussion={d}
-                          lookupParticipant={lookupParticipant}
-                          onOpen={onOpenDiscussion}
-                          compact
-                        />
+                        <div key={d.id}>
+                          <DiscussionCard
+                            discussion={d}
+                            lookupParticipant={lookupParticipant}
+                            onOpen={onOpenDiscussion}
+                            compact
+                          />
+                          <div className="flex justify-end pt-1">
+                            <TopicPicker discussion={d} config={config} disabled={!canEdit} />
+                          </div>
+                        </div>
                       ))}
                     </div>
                   )}
@@ -344,39 +382,96 @@ export function StatsView({ onOpenDiscussion }: Props) {
                 />
               </button>
               {uncertainOpen && (
+                <>
+                <p className="border-t border-border px-3 pt-2 text-[11px] text-muted-foreground">
+                  לחיצה על התגית מאפשרת לבחור לאיזה נושא הדיון שייך. לחיצה על השם פותחת את הדיון.
+                </p>
                 <ul className="divide-y divide-border border-t border-border">
-                  {uncertain.map(({ d, t }) => (
-                    <li key={d.id}>
+                  {uncertain.map(({ d }) => (
+                    <li key={d.id} className="flex items-center gap-2 px-3 py-2">
                       <button
                         type="button"
                         onClick={() => onOpenDiscussion(d.id)}
-                        className="w-full flex items-center gap-2 px-3 py-2 text-start text-sm hover:bg-muted/50 no-tap-highlight"
+                        className="flex-1 min-w-0 truncate text-start text-sm hover:underline no-tap-highlight"
+                        title="פתח דיון"
                       >
-                        <span className="flex-1 min-w-0 truncate">{d.name}</span>
-                        <span
-                          className={cn(
-                            "shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium",
-                            t.confidence === "none"
-                              ? "bg-muted text-muted-foreground"
-                              : "bg-amber-500/15 text-amber-700 dark:text-amber-300"
-                          )}
-                        >
-                          {t.confidence === "none" ? "לא זוהה" : `ניחוש: ${t.label}`}
-                        </span>
+                        {d.name}
                       </button>
+                      <TopicPicker discussion={d} config={config} disabled={!canEdit} />
                     </li>
                   ))}
                 </ul>
+                </>
               )}
             </div>
           )}
         </>
       )}
 
+      <TopicsSheet open={topicsOpen} onClose={() => setTopicsOpen(false)} />
+
       <p className="mt-3 px-1 text-[11px] text-muted-foreground">
-        הנושא נקבע אוטומטית לפי שם הדיון. דיונים שהנושא שלהם הוא ניחוש, או שלא זוהו (מופיעים תחת „אחר"), מרוכזים ב„לא בטוח בנושא".
+        הנושא נקבע אוטומטית לפי שם הדיון. דיונים שהנושא שלהם הוא ניחוש או שלא זוהו מרוכזים ב„לא בטוח בנושא" — שם, או בתוך כל נושא, אפשר לבחור נושא ידנית (✓).
       </p>
     </div>
+  );
+}
+
+/**
+ * Badge-styled native <select> to put a discussion under a topic by hand.
+ * Shows the current topic and how it was decided (manual / guess / not recognised).
+ */
+function TopicPicker({ discussion, config, disabled }: { discussion: Discussion; config: TopicConfig; disabled?: boolean }) {
+  const t: TopicMatch = classifyTopic(discussion, config);
+  const auto = autoTopic(discussion, config.topics);
+  const [busy, setBusy] = React.useState(false);
+  const AUTO = "__auto";
+
+  async function onChange(e: React.ChangeEvent<HTMLSelectElement>) {
+    const v = e.target.value;
+    setBusy(true);
+    try {
+      await setDiscussionTopic(discussion.id, v === AUTO ? null : v);
+    } catch (err) {
+      alert("שמירת הנושא נכשלה: " + ((err as Error)?.message ?? err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const text =
+    t.confidence === "none" ? "לא זוהה" : t.confidence === "guess" ? `ניחוש: ${t.label}` : t.confidence === "manual" ? `✓ ${t.label}` : t.label;
+
+  return (
+    <label
+      className={cn(
+        "relative shrink-0 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium max-w-[11rem]",
+        t.confidence === "none" && "bg-muted text-muted-foreground",
+        t.confidence === "guess" && "bg-amber-500/15 text-amber-700 dark:text-amber-300",
+        (t.confidence === "manual" || t.confidence === "sure") && "bg-primary/10 text-primary",
+        disabled ? "opacity-60" : "cursor-pointer",
+        busy && "opacity-50"
+      )}
+      title={disabled ? "שינוי נושא לא זמין" : "בחר נושא"}
+    >
+      <span className="truncate">{text}</span>
+      {!disabled && <ChevronDown size={11} className="shrink-0" />}
+      <select
+        value={t.confidence === "manual" ? t.key : AUTO}
+        onChange={onChange}
+        disabled={disabled || busy}
+        className="absolute inset-0 opacity-0 cursor-pointer disabled:cursor-default"
+        aria-label={`נושא עבור ${discussion.name}`}
+      >
+        <option value={AUTO}>{`אוטומטי (${auto.confidence === "none" ? "לא זוהה" : auto.label})`}</option>
+        {config.topics.map((tp) => (
+          <option key={tp.key} value={tp.key}>
+            {tp.label}
+          </option>
+        ))}
+        <option value={OTHER_KEY}>{OTHER_LABEL}</option>
+      </select>
+    </label>
   );
 }
 
